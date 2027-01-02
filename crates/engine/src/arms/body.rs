@@ -2,7 +2,6 @@
 //! the side, with openings, broad slanted edges that meet in crisp ridges, and lines of another paint. Grip, trigger, barrel and the
 //! points where things happen stay where they are, so that hands and aim always fit.
 
-use super::carve::{self, Bit, Carver, Drawing, Seam};
 use super::shell::Shell;
 use super::{Bench, Part};
 use crate::kit::slab::rounded;
@@ -10,16 +9,13 @@ use crate::living::PAINTS;
 use crate::scene::Material;
 use glam::{Vec2, Vec3, vec2, vec3};
 use serde::{Deserialize, Serialize};
+use super::carve::{self, Bit, Carver, Drawing, Seam};
 use std::collections::HashMap;
 
 pub const MAX_BODIES: usize = 8;
 pub const MAX_FORMS: usize = 40;
 /// What a body can be drawn for: where its back end, its magazine, its muzzle or point and the middle of its barrel are, in centimetres.
-pub const LIKE: [(&str, [f32; 4]); 3] = [
-    ("rifle", [-29.2, 12.5, 56.0, 7.9]),
-    ("pistol", [-6.2, -0.5, 14.3, 7.3]),
-    ("knife", [-8.0, 0.0, 21.8, 3.5]),
-];
+pub const LIKE: [(&str, [f32; 4]); 3] = [("rifle", [-29.2, 12.5, 56.0, 7.9]), ("pistol", [-6.2, -0.5, 14.3, 7.3]), ("knife", [-8.0, 0.0, 21.8, 3.5])];
 pub const AREAS: [(&str, &str); 11] = [
     ("stock", "everything behind the receiver"),
     ("receiver", "the middle, with the well of the magazine"),
@@ -33,11 +29,7 @@ pub const AREAS: [(&str, &str); 11] = [
     ("action", "the part that moves with a shot"),
     ("blade", "of a knife, everything in front of the hand"),
 ];
-const PART_NAMES: [(&str, Part); 3] = [
-    ("body", Part::Body),
-    ("magazine", Part::Magazine),
-    ("action", Part::Action),
-];
+const PART_NAMES: [(&str, Part); 3] = [("body", Part::Body), ("magazine", Part::Magazine), ("action", Part::Action)];
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -97,32 +89,12 @@ pub struct Line {
 }
 impl Default for Line {
     fn default() -> Self {
-        Self {
-            path: vec![],
-            paint: "glow".into(),
-            wide: 0.25,
-        }
+        Self { path: vec![], paint: "glow".into(), wide: 0.25 }
     }
 }
 impl Default for Form {
     fn default() -> Self {
-        Self {
-            part: "body".into(),
-            outline: vec![],
-            holes: vec![],
-            paint: "main".into(),
-            edge_paint: String::new(),
-            wide: 3.0,
-            bevel: 0.8,
-            rim: 1.2,
-            round: 0.0,
-            out: 0.0,
-            taper: vec![],
-            lines: vec![],
-            seams: vec![],
-            bits: vec![],
-            drawing: None,
-        }
+        Self { part: "body".into(), outline: vec![], holes: vec![], paint: "main".into(), edge_paint: String::new(), wide: 3.0, bevel: 0.8, rim: 1.2, round: 0.0, out: 0.0, taper: vec![], lines: vec![], seams: vec![], bits: vec![], drawing: None }
     }
 }
 
@@ -130,34 +102,17 @@ impl Body {
     pub fn check(&self) -> Result<(), String> {
         let names = |all: &mut dyn Iterator<Item = &str>| all.collect::<Vec<_>>().join(", ");
         if !LIKE.iter().any(|l| l.0 == self.like) {
-            return Err(format!(
-                "like is one of {}",
-                names(&mut LIKE.iter().map(|l| l.0))
-            ));
+            return Err(format!("like is one of {}", names(&mut LIKE.iter().map(|l| l.0))));
         }
-        if let Some(n) = self
-            .fits
-            .iter()
-            .find(|n| !super::ALL.iter().any(|a| a.name == **n))
-        {
+        if let Some(n) = self.fits.iter().find(|n| !super::ALL.iter().any(|a| a.name == **n)) {
             return Err(format!("there is no weapon called '{n}'"));
         }
-        if let Some(n) = self
-            .without
-            .iter()
-            .find(|n| !AREAS.iter().any(|a| a.0 == **n))
-        {
-            return Err(format!(
-                "without: there is no '{n}'. There are: {}",
-                names(&mut AREAS.iter().map(|a| a.0))
-            ));
+        if let Some(n) = self.without.iter().find(|n| !AREAS.iter().any(|a| a.0 == **n)) {
+            return Err(format!("without: there is no '{n}'. There are: {}", names(&mut AREAS.iter().map(|a| a.0))));
         }
         for part in ["magazine", "action"] {
-            if self.without.iter().any(|w| w == part) && !self.forms.iter().any(|f| f.part == part)
-            {
-                return Err(format!(
-                    "without the {part} a form with \"part\": \"{part}\" has to take its place"
-                ));
+            if self.without.iter().any(|w| w == part) && !self.forms.iter().any(|f| f.part == part) {
+                return Err(format!("without the {part} a form with \"part\": \"{part}\" has to take its place"));
             }
         }
         if self.forms.len() > MAX_FORMS {
@@ -174,71 +129,36 @@ impl Body {
 }
 impl Form {
     fn check(&self) -> Result<(), String> {
-        let paints = [&self.paint, &self.edge_paint]
-            .into_iter()
-            .chain(self.lines.iter().map(|l| &l.paint));
-        if let Some(p) = paints
-            .filter(|p| !p.is_empty() || std::ptr::eq(*p, &self.paint))
-            .find(|p| !PAINTS.iter().any(|a| a.0 == **p))
-        {
-            return Err(format!(
-                "there is no paint '{p}'. There are: {}",
-                PAINTS.map(|p| p.0).join(", ")
-            ));
+        let paints = [&self.paint, &self.edge_paint].into_iter().chain(self.lines.iter().map(|l| &l.paint));
+        if let Some(p) = paints.filter(|p| !p.is_empty() || std::ptr::eq(*p, &self.paint)).find(|p| !PAINTS.iter().any(|a| a.0 == **p)) {
+            return Err(format!("there is no paint '{p}'. There are: {}", PAINTS.map(|p| p.0).join(", ")));
         }
         if !PART_NAMES.iter().any(|p| p.0 == self.part) {
             return Err("part is body, magazine or action".into());
         }
         let good = |v: f32, low: f32, high: f32| (low..=high).contains(&v);
         for loop_ in std::iter::once(&self.outline).chain(&self.holes) {
-            if !(3..=40).contains(&loop_.len())
-                || loop_.iter().any(|p| {
-                    !good(p[0], -60.0, 110.0) || !good(p[1], -40.0, 40.0) || !good(p[2], 0.0, 40.0)
-                })
-            {
+            if !(3..=40).contains(&loop_.len()) || loop_.iter().any(|p| !good(p[0], -60.0, 110.0) || !good(p[1], -40.0, 40.0) || !good(p[2], 0.0, 40.0)) {
                 return Err("an outline or hole has 3 to 40 corners [ahead, up, rounding], ahead from -60 to 110 and up from -40 to 40 cm".into());
             }
         }
         if self.holes.len() > 12 || self.lines.len() > 12 || self.taper.len() > 12 {
             return Err("12 holes, lines and places of taper are the most".into());
         }
-        if !good(self.wide, 0.05, 12.0)
-            || !good(self.bevel, 0.02, 8.0)
-            || !good(self.rim, 0.0, self.wide)
-            || !good(self.round, 0.0, 1.0)
-            || !good(self.out, 0.0, 10.0)
-        {
+        if !good(self.wide, 0.05, 12.0) || !good(self.bevel, 0.02, 8.0) || !good(self.rim, 0.0, self.wide) || !good(self.round, 0.0, 1.0) || !good(self.out, 0.0, 10.0) {
             return Err("wide goes from 0.05 to 12 cm, bevel from 0.02 to 8, rim from 0 to wide, round from 0 to 1, and out from 0 to 10".into());
         }
-        if self.taper.windows(2).any(|w| w[0][0] >= w[1][0])
-            || self
-                .taper
-                .iter()
-                .any(|t| !t[0].is_finite() || !good(t[1], 0.05, 3.0))
-        {
-            return Err(
-                "taper: pairs of centimetres ahead, going up, and a part of wide from 0.05 to 3"
-                    .into(),
-            );
+        if self.taper.windows(2).any(|w| w[0][0] >= w[1][0]) || self.taper.iter().any(|t| !t[0].is_finite() || !good(t[1], 0.05, 3.0)) {
+            return Err("taper: pairs of centimetres ahead, going up, and a part of wide from 0.05 to 3".into());
         }
-        if self.lines.iter().any(|l| {
-            !(2..=16).contains(&l.path.len())
-                || !good(l.wide, 0.03, 3.0)
-                || l.path.iter().flatten().any(|v| !good(*v, -110.0, 110.0))
-        }) {
-            return Err(
-                "lines: a path has 2 to 16 points [ahead, up], and wide goes from 0.03 to 3 cm"
-                    .into(),
-            );
+        if self.lines.iter().any(|l| !(2..=16).contains(&l.path.len()) || !good(l.wide, 0.03, 3.0) || l.path.iter().flatten().any(|v| !good(*v, -110.0, 110.0))) {
+            return Err("lines: a path has 2 to 16 points [ahead, up], and wide goes from 0.03 to 3 cm".into());
         }
         if self.seams.len() > 6 || self.bits.len() > carve::MAX_BITS {
             return Err(format!("6 seams and {} bits are the most", carve::MAX_BITS));
         }
         self.seams.iter().try_for_each(Seam::check)?;
-        self.bits
-            .iter()
-            .enumerate()
-            .try_for_each(|(i, b)| b.check().map_err(|e| format!("bit {i}: {e}")))?;
+        self.bits.iter().enumerate().try_for_each(|(i, b)| b.check().map_err(|e| format!("bit {i}: {e}")))?;
         self.drawing.iter().try_for_each(Drawing::check)
     }
 }
@@ -252,10 +172,7 @@ pub struct Fit {
 impl Fit {
     /// `to` is where the back end, the magazine, the muzzle and the middle of the barrel are.
     pub fn new(like: &str, to: [f32; 4]) -> Self {
-        Self {
-            from: LIKE.iter().find(|l| l.0 == like).unwrap_or(&LIKE[0]).1,
-            to,
-        }
+        Self { from: LIKE.iter().find(|l| l.0 == like).unwrap_or(&LIKE[0]).1, to }
     }
     fn at(&self, p: Vec2) -> Vec2 {
         let ([b, m, f, a], [tb, tm, tf, ta]) = (self.from, self.to);
@@ -265,19 +182,10 @@ impl Fit {
             marks.push((m, tm.max(4.0)));
         }
         marks.push((f, tf));
-        let k = marks
-            .windows(2)
-            .position(|w| p.x < w[1].0)
-            .unwrap_or(marks.len() - 2);
+        let k = marks.windows(2).position(|w| p.x < w[1].0).unwrap_or(marks.len() - 2);
         let ((x0, t0), (x1, t1)) = (marks[k], marks[k + 1]);
         // In front of the muzzle and behind the back end nothing is stretched.
-        let x = if p.x < b {
-            tb + p.x - b
-        } else if p.x > f {
-            tf + p.x - f
-        } else {
-            t0 + (p.x - x0) * (t1 - t0) / (x1 - x0)
-        };
+        let x = if p.x < b { tb + p.x - b } else if p.x > f { tf + p.x - f } else { t0 + (p.x - x0) * (t1 - t0) / (x1 - x0) };
         vec2(x, p.y + (ta - a) * (p.y / a.max(1.0)).clamp(0.0, 1.0))
     }
 }
@@ -298,30 +206,17 @@ impl Gone {
             Part::Hands | Part::Left => return false,
             Part::Magazine => "magazine",
             Part::Action => "action",
-            Part::Body if self.blade => {
-                if low.x > 3.5 {
-                    "blade"
-                } else {
-                    "grip"
-                }
-            }
+            Part::Body if self.blade => if low.x > 3.5 { "blade" } else { "grip" },
             Part::Body => {
-                let core =
-                    (c.y - self.axis).abs() < 0.9 && c.z.abs() < 0.4 && high.z.max(-low.z) < 1.75;
+                let core = (c.y - self.axis).abs() < 0.9 && c.z.abs() < 0.4 && high.z.max(-low.z) < 1.75;
                 if high.x < -7.0 {
                     "stock"
-                } else if low.y > self.axis + 2.9
-                    || low.y > self.axis + 1.2 && high.y > self.axis + 3.6
-                {
+                } else if low.y > self.axis + 2.9 || low.y > self.axis + 1.2 && high.y > self.axis + 3.6 {
                     "sight"
                 } else if low.y > self.axis + 2.2 {
                     "rail"
                 } else if c.x < 5.0 && high.y < 5.0 && c.y < 3.6 {
-                    if c.x < 1.6 && low.y < 0.5 || c.x < 1.6 && high.y < 3.0 {
-                        "grip"
-                    } else {
-                        "trigger"
-                    }
+                    if c.x < 1.6 && low.y < 0.5 || c.x < 1.6 && high.y < 3.0 { "grip" } else { "trigger" }
                 } else if low.x > self.muzzle * 0.86 {
                     "muzzle"
                 } else if low.x > self.magazine.max(0.0) + 4.4 && !core {
@@ -339,24 +234,14 @@ impl Gone {
 
 pub(super) fn add(b: &mut Bench, body: &Body, fit: Fit) {
     for f in &body.forms {
-        let part = PART_NAMES
-            .iter()
-            .find(|p| p.0 == f.part)
-            .map_or(Part::Body, |p| p.1);
+        let part = PART_NAMES.iter().find(|p| p.0 == f.part).map_or(Part::Body, |p| p.1);
         b.part(part, |b| {
             if b.wanted() {
                 let (tris, lines) = mesh(f, fit);
                 b.on(|m| {
                     for (paint, tris) in tris.into_iter().chain(lines) {
                         let slot = PAINTS.iter().position(|p| p.0 == paint).unwrap_or(0);
-                        m.paint(
-                            if paint == "glow" {
-                                Material::Glowing
-                            } else {
-                                Material::Polymer
-                            },
-                            super::skin::PLAIN[slot],
-                        );
+                        m.paint(if paint == "glow" { Material::Glowing } else { Material::Polymer }, super::skin::PLAIN[slot]);
                         for (p, n) in tris {
                             m.tri(p, n);
                         }
@@ -385,58 +270,29 @@ struct Flat {
 }
 impl Flat {
     fn inside(&self, p: Vec2) -> bool {
-        self.edges
-            .iter()
-            .filter(|e| {
-                (e.a.y > p.y) != (e.b.y > p.y)
-                    && p.x < (e.b.x - e.a.x) * (p.y - e.a.y) / (e.b.y - e.a.y) + e.a.x
-            })
-            .count()
-            % 2
-            == 1
+        self.edges.iter().filter(|e| (e.a.y > p.y) != (e.b.y > p.y) && p.x < (e.b.x - e.a.x) * (p.y - e.a.y) / (e.b.y - e.a.y) + e.a.x).count() % 2 == 1
     }
     fn near(&self, p: Vec2) -> (f32, Vec2) {
-        let q = self
-            .edges
-            .iter()
-            .map(|e| e.nearest(p))
-            .min_by(|a, b| a.distance_squared(p).total_cmp(&b.distance_squared(p)))
-            .unwrap_or(p);
+        let q = self.edges.iter().map(|e| e.nearest(p)).min_by(|a, b| a.distance_squared(p).total_cmp(&b.distance_squared(p))).unwrap_or(p);
         (q.distance(p), q)
     }
     /// The nearest place of an edge on another side than this one.
     fn across(&self, p: Vec2, way: Vec2) -> Option<(f32, Vec2)> {
-        self.edges
-            .iter()
-            .map(|e| e.nearest(p))
-            .filter(|q| (*q - p).normalize_or_zero().dot(way) < 0.55)
-            .map(|q| (q.distance(p), q))
-            .min_by(|a, b| a.0.total_cmp(&b.0))
+        self.edges.iter().map(|e| e.nearest(p)).filter(|q| (*q - p).normalize_or_zero().dot(way) < 0.55).map(|q| (q.distance(p), q)).min_by(|a, b| a.0.total_cmp(&b.0))
     }
 }
 
 /// The faces of a form by their paint, and those of its lines.
 fn mesh(f: &Form, fit: Fit) -> (Vec<(String, Faces)>, Vec<(String, Faces)>) {
-    let mut flat = Flat {
-        edges: vec![],
-        sharp: vec![],
-    };
+    let mut flat = Flat { edges: vec![], sharp: vec![] };
     let mut loops: Vec<Vec<Vec2>> = vec![];
     for (i, l) in std::iter::once(&f.outline).chain(&f.holes).enumerate() {
-        let corners: Vec<(f32, f32, f32)> = l
-            .iter()
-            .map(|p| {
-                let q = fit.at(vec2(p[0], p[1]));
-                (q.x, q.y, p[2])
-            })
-            .collect();
+        let corners: Vec<(f32, f32, f32)> = l.iter().map(|p| { let q = fit.at(vec2(p[0], p[1])); (q.x, q.y, p[2]) }).collect();
         let mut line = rounded(&corners);
         if line.len() > 2 && line[0].distance(line[line.len() - 1]) < 1e-4 {
             line.pop();
         }
-        let area: f32 = (0..line.len())
-            .map(|k| line[k].perp_dot(line[(k + 1) % line.len()]))
-            .sum();
+        let area: f32 = (0..line.len()).map(|k| line[k].perp_dot(line[(k + 1) % line.len()])).sum();
         // The outline goes around to the left, and holes to the right.
         if (area < 0.0) == (i == 0) {
             line.reverse();
@@ -451,11 +307,7 @@ fn mesh(f: &Form, fit: Fit) -> (Vec<(String, Faces)>, Vec<(String, Faces)>) {
         }
         loops.push(line);
     }
-    let (low, high) = loops[0]
-        .iter()
-        .fold((Vec2::INFINITY, Vec2::NEG_INFINITY), |(l, h), p| {
-            (l.min(*p), h.max(*p))
-        });
+    let (low, high) = loops[0].iter().fold((Vec2::INFINITY, Vec2::NEG_INFINITY), |(l, h), p| (l.min(*p), h.max(*p)));
     let size = high - low;
     let cell = ((size.x * size.y).sqrt() / 46.0).clamp(0.14, 0.42);
     let (wide, tall) = ((size.x / cell) as usize + 4, (size.y / cell) as usize + 4);
@@ -464,15 +316,8 @@ fn mesh(f: &Form, fit: Fit) -> (Vec<(String, Faces)>, Vec<(String, Faces)>) {
 
     // Points of a net, pulled onto what has to be crisp: corners, the outline, the inner end of the slant, and ridges.
     #[derive(Clone, Copy, PartialEq)]
-    enum On {
-        Nothing,
-        Rim,
-        Step,
-        Ridge,
-    }
-    let mut at: Vec<Vec2> = (0..wide * tall)
-        .map(|i| from + vec2((i % wide) as f32, (i / wide) as f32) * cell)
-        .collect();
+    enum On { Nothing, Rim, Step, Ridge }
+    let mut at: Vec<Vec2> = (0..wide * tall).map(|i| from + vec2((i % wide) as f32, (i / wide) as f32) * cell).collect();
     let mut on = vec![On::Nothing; at.len()];
     for s in &flat.sharp {
         let g = ((*s - from) / cell).round();
@@ -507,9 +352,7 @@ fn mesh(f: &Form, fit: Fit) -> (Vec<(String, Faces)>, Vec<(String, Faces)>) {
             for _ in 0..4 {
                 let (d, q) = flat.near(r);
                 let way = (q - r).normalize_or_zero();
-                let Some((d2, q2)) = flat.across(r, way) else {
-                    break;
-                };
+                let Some((d2, q2)) = flat.across(r, way) else { break };
                 let bend = (way - (q2 - r).normalize_or_zero()).length().max(0.5);
                 r -= way * ((d2 - d) / bend).min(cell);
             }
@@ -518,15 +361,7 @@ fn mesh(f: &Form, fit: Fit) -> (Vec<(String, Faces)>, Vec<(String, Faces)>) {
             }
         }
     }
-    let deep: Vec<f32> = (0..at.len())
-        .map(|i| {
-            if on[i] == On::Rim {
-                0.0
-            } else {
-                flat.near(at[i]).0
-            }
-        })
-        .collect();
+    let deep: Vec<f32> = (0..at.len()).map(|i| if on[i] == On::Rim { 0.0 } else { flat.near(at[i]).0 }).collect();
     let taper = |x: f32| {
         let t = &f.taper;
         let k = t.iter().position(|t| fit.at(vec2(t[0], 0.0)).x > x);
@@ -535,10 +370,7 @@ fn mesh(f: &Form, fit: Fit) -> (Vec<(String, Faces)>, Vec<(String, Faces)>) {
             None => t[t.len() - 1][1],
             Some(0) => t[0][1],
             Some(k) => {
-                let (a, b) = (
-                    fit.at(vec2(t[k - 1][0], 0.0)).x,
-                    fit.at(vec2(t[k][0], 0.0)).x,
-                );
+                let (a, b) = (fit.at(vec2(t[k - 1][0], 0.0)).x, fit.at(vec2(t[k][0], 0.0)).x);
                 let s = (x - a) / (b - a).max(1e-4);
                 t[k - 1][1] + (t[k][1] - t[k - 1][1]) * s * s * (3.0 - 2.0 * s)
             }
@@ -554,30 +386,16 @@ fn mesh(f: &Form, fit: Fit) -> (Vec<(String, Faces)>, Vec<(String, Faces)>) {
     let mut faces: Vec<[usize; 3]> = vec![];
     for y in 0..tall - 1 {
         for x in 0..wide - 1 {
-            let q = [
-                y * wide + x,
-                y * wide + x + 1,
-                (y + 1) * wide + x + 1,
-                (y + 1) * wide + x,
-            ];
-            if q.iter()
-                .all(|i| on[*i] == On::Nothing && !flat.inside(at[*i]))
-            {
+            let q = [y * wide + x, y * wide + x + 1, (y + 1) * wide + x + 1, (y + 1) * wide + x];
+            if q.iter().all(|i| on[*i] == On::Nothing && !flat.inside(at[*i])) {
                 continue;
             }
             // Along a crisp line rather than across it.
             let like = |a: usize, b: usize| {
                 let m = (at[a] + at[b]) * 0.5;
-                (height(m, if flat.inside(m) { flat.near(m).0 } else { 0.0 })
-                    - (height(at[a], deep[a]) + height(at[b], deep[b])) * 0.5)
-                    .abs()
-                    + if flat.inside(m) { 0.0 } else { flat.near(m).0 }
+                (height(m, if flat.inside(m) { flat.near(m).0 } else { 0.0 }) - (height(at[a], deep[a]) + height(at[b], deep[b])) * 0.5).abs() + if flat.inside(m) { 0.0 } else { flat.near(m).0 }
             };
-            let pair = if like(q[0], q[2]) <= like(q[1], q[3]) {
-                [[q[0], q[1], q[2]], [q[0], q[2], q[3]]]
-            } else {
-                [[q[0], q[1], q[3]], [q[1], q[2], q[3]]]
-            };
+            let pair = if like(q[0], q[2]) <= like(q[1], q[3]) { [[q[0], q[1], q[2]], [q[0], q[2], q[3]]] } else { [[q[0], q[1], q[3]], [q[1], q[2], q[3]]] };
             for t in pair {
                 let p = t.map(|i| at[i]);
                 let middle = (p[0] + p[1] + p[2]) / 3.0;
@@ -588,38 +406,20 @@ fn mesh(f: &Form, fit: Fit) -> (Vec<(String, Faces)>, Vec<(String, Faces)>) {
         }
     }
     let spot = |i: usize| at[i].extend(height(at[i], deep[i]));
-    let normal = |t: &[usize; 3]| {
-        let p = t.map(spot);
-        (p[1] - p[0]).cross(p[2] - p[0])
-    };
+    let normal = |t: &[usize; 3]| { let p = t.map(spot); (p[1] - p[0]).cross(p[2] - p[0]) };
     let all: Vec<Vec3> = faces.iter().map(normal).collect();
     let mut around: HashMap<usize, Vec<usize>> = HashMap::new();
     for (k, t) in faces.iter().enumerate() {
         t.iter().for_each(|i| around.entry(*i).or_default().push(k));
     }
     let limit = (16.0 + 30.0 * f.round).to_radians().cos();
-    let soft = |i: usize, own: Vec3| {
-        around[&i]
-            .iter()
-            .map(|k| all[*k])
-            .filter(|n| n.normalize_or_zero().dot(own) > limit)
-            .sum::<Vec3>()
-            .normalize_or(own)
-    };
-    let edge_paint = if f.edge_paint.is_empty() {
-        &f.paint
-    } else {
-        &f.edge_paint
-    };
+    let soft = |i: usize, own: Vec3| around[&i].iter().map(|k| all[*k]).filter(|n| n.normalize_or_zero().dot(own) > limit).sum::<Vec3>().normalize_or(own);
+    let edge_paint = if f.edge_paint.is_empty() { &f.paint } else { &f.edge_paint };
     let (mut top, mut slant): (Faces, Faces) = (vec![], vec![]);
     for (k, t) in faces.iter().enumerate() {
         let own = all[k].normalize_or(Vec3::Z);
         let one = (t.map(spot), t.map(|i| soft(i, own)));
-        if t.iter().all(|i| deep[*i] > bevel - cell * 0.15) {
-            top.push(one)
-        } else {
-            slant.push(one)
-        }
+        if t.iter().all(|i| deep[*i] > bevel - cell * 0.15) { top.push(one) } else { slant.push(one) }
     }
     // The rim: edges that only one face has.
     let mut open: HashMap<(usize, usize), (usize, usize)> = HashMap::new();
@@ -633,22 +433,14 @@ fn mesh(f: &Form, fit: Fit) -> (Vec<(String, Faces)>, Vec<(String, Faces)>) {
     let mut open: Vec<(usize, usize)> = open.into_keys().collect();
     open.sort_unstable();
     let mut beside: HashMap<usize, Vec<Vec3>> = HashMap::new();
-    let out_of = |a: usize, b: usize| {
-        let d = at[b] - at[a];
-        vec3(d.y, -d.x, 0.0).normalize_or_zero()
-    };
+    let out_of = |a: usize, b: usize| { let d = at[b] - at[a]; vec3(d.y, -d.x, 0.0).normalize_or_zero() };
     for (a, b) in &open {
         for i in [a, b] {
             beside.entry(*i).or_default().push(out_of(*a, *b));
         }
     }
     let mirror = |v: Vec3| vec3(v.x, v.y, -v.z);
-    let turned = |(p, n): &([Vec3; 3], [Vec3; 3])| {
-        (
-            [p[2], p[1], p[0]].map(mirror),
-            [n[2], n[1], n[0]].map(mirror),
-        )
-    };
+    let turned = |(p, n): &([Vec3; 3], [Vec3; 3])| ([p[2], p[1], p[0]].map(mirror), [n[2], n[1], n[0]].map(mirror));
     for list in [&mut top, &mut slant] {
         let back: Faces = list.iter().map(turned).collect();
         list.extend(back);
@@ -656,13 +448,7 @@ fn mesh(f: &Form, fit: Fit) -> (Vec<(String, Faces)>, Vec<(String, Faces)>) {
     if rim > 0.0 {
         for (a, b) in open {
             let own = out_of(a, b);
-            let n = |i: usize| {
-                beside[&i]
-                    .iter()
-                    .filter(|n| n.dot(own) > 0.8)
-                    .sum::<Vec3>()
-                    .normalize_or(own)
-            };
+            let n = |i: usize| beside[&i].iter().filter(|n| n.dot(own) > 0.8).sum::<Vec3>().normalize_or(own);
             let (p, q) = (spot(a), spot(b));
             let (na, nb) = (n(a), n(b));
             slant.push(([p, mirror(p), mirror(q)], [na, na, nb]));
@@ -670,19 +456,8 @@ fn mesh(f: &Form, fit: Fit) -> (Vec<(String, Faces)>, Vec<(String, Faces)>) {
         }
     }
 
-    let deep_at = |p: Vec2| {
-        if flat.inside(p) {
-            flat.near(p).0
-        } else {
-            -flat.near(p).0
-        }
-    };
-    let mut carver = Carver {
-        high: &|p| height(p, deep_at(p).max(0.0)),
-        deep: &deep_at,
-        own: &f.paint,
-        out: vec![],
-    };
+    let deep_at = |p: Vec2| if flat.inside(p) { flat.near(p).0 } else { -flat.near(p).0 };
+    let mut carver = Carver { high: &|p| height(p, deep_at(p).max(0.0)), deep: &deep_at, own: &f.paint, out: vec![] };
     f.seams.iter().for_each(|s| carver.seam(s, &loops));
     f.drawing.iter().for_each(|d| carver.drawing(d, low, high));
     f.bits.iter().for_each(|b| carver.bit(b, |p| fit.at(p)));
@@ -695,27 +470,15 @@ fn mesh(f: &Form, fit: Fit) -> (Vec<(String, Faces)>, Vec<(String, Faces)>) {
         let path: Vec<Vec2> = l.path.iter().map(|p| fit.at((*p).into())).collect();
         let long: f32 = path.windows(2).map(|w| w[0].distance(w[1])).sum();
         let n = ((long / 0.4) as usize).clamp(6, 120);
-        let rows: Vec<[Vec3; 4]> = (0..=n)
-            .map(|i| {
-                let t = i as f32 / n as f32;
-                let p = crate::kit::brush::through(&path, t);
-                let way = (crate::kit::brush::through(&path, (t + 0.01).min(1.0))
-                    - crate::kit::brush::through(&path, (t - 0.01).max(0.0)))
-                .normalize_or(Vec2::X)
-                .perp();
-                // Pointed at both ends.
-                let w = l.wide * 0.5 * (t.min(1.0 - t) * 8.0).min(1.0).max(0.05);
-                let up = |q: Vec2, more: f32| {
-                    q.extend(height(q, if flat.inside(q) { flat.near(q).0 } else { 0.0 }) + more)
-                };
-                [
-                    up(p + way * w, -0.06),
-                    up(p + way * w * 0.8, 0.05),
-                    up(p - way * w * 0.8, 0.05),
-                    up(p - way * w, -0.06),
-                ]
-            })
-            .collect();
+        let rows: Vec<[Vec3; 4]> = (0..=n).map(|i| {
+            let t = i as f32 / n as f32;
+            let p = crate::kit::brush::through(&path, t);
+            let way = (crate::kit::brush::through(&path, (t + 0.01).min(1.0)) - crate::kit::brush::through(&path, (t - 0.01).max(0.0))).normalize_or(Vec2::X).perp();
+            // Pointed at both ends.
+            let w = l.wide * 0.5 * (t.min(1.0 - t) * 8.0).min(1.0).max(0.05);
+            let up = |q: Vec2, more: f32| q.extend(height(q, if flat.inside(q) { flat.near(q).0 } else { 0.0 }) + more);
+            [up(p + way * w, -0.06), up(p + way * w * 0.8, 0.05), up(p - way * w * 0.8, 0.05), up(p - way * w, -0.06)]
+        }).collect();
         let mut all: Faces = vec![];
         for w in rows.windows(2) {
             for k in 0..3 {
@@ -730,39 +493,21 @@ fn mesh(f: &Form, fit: Fit) -> (Vec<(String, Faces)>, Vec<(String, Faces)>) {
         lines.push((l.paint.clone(), all));
     }
     // Where it is flat, the net is much finer than needed.
-    let net: Vec<_> = top
-        .iter()
-        .map(|t| (t.0, t.1, 0))
-        .chain(slant.iter().map(|t| (t.0, t.1, 1)))
-        .collect();
+    let net: Vec<_> = top.iter().map(|t| (t.0, t.1, 0)).chain(slant.iter().map(|t| (t.0, t.1, 1))).collect();
     let net = crate::levels::thin(&net, 0.008);
-    let of = |paint: u32| -> Faces {
-        net.iter()
-            .filter(|t| t.2 == paint)
-            .map(|t| (t.0, t.1))
-            .collect()
-    };
+    let of = |paint: u32| -> Faces { net.iter().filter(|t| t.2 == paint).map(|t| (t.0, t.1)).collect() };
     let mut faces = vec![(f.paint.clone(), of(0)), (edge_paint.clone(), of(1))];
     if f.out > 0.0 {
         // Small things only lie on the outer side of each.
         for (_, list) in &mut lines {
             list.retain(|(p, _)| p[0].z + p[1].z + p[2].z > 0.0);
-            let other: Faces = list
-                .iter()
-                .map(turned)
-                .map(|(p, n)| (p.map(|p| p - Vec3::Z * f.out), n))
-                .collect();
-            list.iter_mut()
-                .for_each(|(p, _)| *p = p.map(|p| p + Vec3::Z * f.out));
+            let other: Faces = list.iter().map(turned).map(|(p, n)| (p.map(|p| p - Vec3::Z * f.out), n)).collect();
+            list.iter_mut().for_each(|(p, _)| *p = p.map(|p| p + Vec3::Z * f.out));
             list.extend(other);
         }
         for (_, list) in faces.iter_mut() {
-            let other: Faces = list
-                .iter()
-                .map(|(p, n)| (p.map(|p| p - Vec3::Z * f.out), *n))
-                .collect();
-            list.iter_mut()
-                .for_each(|(p, _)| *p = p.map(|p| p + Vec3::Z * f.out));
+            let other: Faces = list.iter().map(|(p, n)| (p.map(|p| p - Vec3::Z * f.out), *n)).collect();
+            list.iter_mut().for_each(|(p, _)| *p = p.map(|p| p + Vec3::Z * f.out));
             list.extend(other);
         }
     }
@@ -801,40 +546,17 @@ mod tests {
     #[test]
     fn ready_skins_give_every_weapon_a_shape() {
         let none = Path::new("none");
-        let jobs: Vec<(String, &str)> = Skin::ready()
-            .iter()
-            .flat_map(|(n, _)| {
-                arms::ALL
-                    .iter()
-                    .filter(|a| a.group != "gadget")
-                    .map(move |a| (n.to_string(), a.name))
-            })
-            .collect();
+        let jobs: Vec<(String, &str)> = Skin::ready().iter().flat_map(|(n, _)| arms::ALL.iter().filter(|a| a.group != "gadget").map(move |a| (n.to_string(), a.name))).collect();
         let next = std::sync::atomic::AtomicUsize::new(0);
         std::thread::scope(|s| {
             for _ in 0..std::thread::available_parallelism().map_or(2, |n| n.get()) {
-                s.spawn(|| {
-                    while let Some((skin, arm)) =
-                        jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
-                    {
-                        let m = arms::make(&format!("arms/{arm}/{skin}"), none)
-                            .unwrap_or_else(|e| panic!("{skin} on {arm}: {e}"));
-                        let count = m.mesh.indices.len() / 3;
-                        println!("{skin} {arm} {count}");
-                        assert!(
-                            (200..60_000).contains(&count),
-                            "{skin} on {arm} has {count} triangles"
-                        );
-                        assert!(m.size.max_element() < 1.9, "{skin} on {arm} is {}", m.size);
-                        assert!(
-                            m.mesh.vertices.iter().all(|v| v
-                                .pos
-                                .iter()
-                                .chain(&v.normal)
-                                .all(|x| x.is_finite())),
-                            "{skin} on {arm}"
-                        );
-                    }
+                s.spawn(|| while let Some((skin, arm)) = jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                    let m = arms::make(&format!("arms/{arm}/{skin}"), none).unwrap_or_else(|e| panic!("{skin} on {arm}: {e}"));
+                    let count = m.mesh.indices.len() / 3;
+                    println!("{skin} {arm} {count}");
+                    assert!((200..60_000).contains(&count), "{skin} on {arm} has {count} triangles");
+                    assert!(m.size.max_element() < 1.9, "{skin} on {arm} is {}", m.size);
+                    assert!(m.mesh.vertices.iter().all(|v| v.pos.iter().chain(&v.normal).all(|x| x.is_finite())), "{skin} on {arm}");
                 });
             }
         });
@@ -842,23 +564,10 @@ mod tests {
 
     #[test]
     fn wrong_bodies_are_explained() {
-        let form = Form {
-            outline: vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0], [5.0, 5.0, 1.0]],
-            ..Default::default()
-        };
-        let good = Body {
-            fits: vec!["rifle".into()],
-            like: "rifle".into(),
-            without: vec!["stock".into()],
-            forms: vec![form.clone()],
-            shells: vec![],
-        };
+        let form = Form { outline: vec![[0.0, 0.0, 0.0], [5.0, 0.0, 0.0], [5.0, 5.0, 1.0]], ..Default::default() };
+        let good = Body { fits: vec!["rifle".into()], like: "rifle".into(), without: vec!["stock".into()], forms: vec![form.clone()], shells: vec![] };
         good.check().unwrap();
-        let with = |f: &dyn Fn(&mut Body)| {
-            let mut b = good.clone();
-            f(&mut b);
-            b.check().unwrap_err()
-        };
+        let with = |f: &dyn Fn(&mut Body)| { let mut b = good.clone(); f(&mut b); b.check().unwrap_err() };
         assert!(with(&|b| b.fits = vec!["spoon".into()]).contains("spoon"));
         assert!(with(&|b| b.like = "boat".into()).contains("rifle, pistol, knife"));
         assert!(with(&|b| b.without = vec!["hat".into()]).contains("stock"));
@@ -871,17 +580,8 @@ mod tests {
     #[test]
     fn a_shape_reaches_the_ends_of_other_weapons() {
         let fit = Fit::new("rifle", [-20.0, 9.0, 40.0, 6.0]);
-        for (from, to) in [
-            (-29.2, -20.0),
-            (0.0, 0.0),
-            (12.5, 9.0),
-            (56.0, 40.0),
-            (60.0, 44.0),
-        ] {
-            assert!(
-                (fit.at(vec2(from, 7.9)) - vec2(to, 6.0)).length() < 1e-3,
-                "{from}"
-            );
+        for (from, to) in [(-29.2, -20.0), (0.0, 0.0), (12.5, 9.0), (56.0, 40.0), (60.0, 44.0)] {
+            assert!((fit.at(vec2(from, 7.9)) - vec2(to, 6.0)).length() < 1e-3, "{from}");
         }
     }
 }

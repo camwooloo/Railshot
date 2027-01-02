@@ -93,29 +93,18 @@ pub struct Paint {
 
 impl Paint {
     pub const fn role(r: Role) -> Self {
-        Self {
-            color: Ok(r),
-            solid: 100,
-        }
+        Self { color: Ok(r), solid: 100 }
     }
     pub const fn with(self, solid: u8) -> Self {
         Self { solid, ..self }
     }
     pub fn parse(text: &str) -> Option<Self> {
-        let (name, solid) = text
-            .trim()
-            .split_once('/')
-            .map_or((text.trim(), Some(100)), |(a, b)| {
-                (a.trim(), b.trim().parse::<u8>().ok().filter(|s| *s <= 100))
-            });
+        let (name, solid) = text.trim().split_once('/').map_or((text.trim(), Some(100)), |(a, b)| (a.trim(), b.trim().parse::<u8>().ok().filter(|s| *s <= 100)));
         let color = match Role::ALL.iter().find(|r| r.1 == name) {
             Some(r) => Ok(r.0),
             None => Err(Rgb::parse(name)?),
         };
-        Some(Self {
-            color,
-            solid: solid?,
-        })
+        Some(Self { color, solid: solid? })
     }
 }
 
@@ -125,11 +114,7 @@ impl std::fmt::Display for Paint {
             Ok(r) => write!(f, "{}", r.name())?,
             Err(c) => write!(f, "{c}")?,
         }
-        if self.solid < 100 {
-            write!(f, "/{}", self.solid)
-        } else {
-            Ok(())
-        }
+        if self.solid < 100 { write!(f, "/{}", self.solid) } else { Ok(()) }
     }
 }
 impl Serialize for Paint {
@@ -507,19 +492,12 @@ impl Default for Element {
 impl Element {
     /// The player can choose it.
     pub fn pressable(&self) -> bool {
-        matches!(
-            self.kind,
-            Kind::Button | Kind::Slider | Kind::Switch | Kind::Choice | Kind::Input
-        ) || self.kind == Kind::Key && !self.does.is_empty()
+        matches!(self.kind, Kind::Button | Kind::Slider | Kind::Switch | Kind::Choice | Kind::Input) || self.kind == Kind::Key && !self.does.is_empty()
     }
     /// What it is called where a list shows it.
     pub fn title(&self) -> String {
         let words: String = self.text.chars().take(24).collect();
-        if words.trim().is_empty() {
-            crate::editor::widgets::spoken(&self.id)
-        } else {
-            words.replace('\n', " ")
-        }
+        if words.trim().is_empty() { crate::editor::widgets::spoken(&self.id) } else { words.replace('\n', " ") }
     }
 }
 
@@ -575,42 +553,12 @@ impl Do {
 
     pub fn parse(text: &str) -> Result<Self, String> {
         let text = text.trim();
-        let (word, rest) = text
-            .split_once(char::is_whitespace)
-            .map_or((text, ""), |(a, b)| (a, b.trim()));
-        let name = || {
-            if rest.is_empty() {
-                Err(format!(
-                    "'{word}' needs a name behind it, such as '{word} something'"
-                ))
-            } else {
-                Ok(rest.to_string())
-            }
-        };
-        let two = || {
-            rest.split_once(char::is_whitespace)
-                .map(|(a, b)| (a.to_string(), b.trim()))
-                .ok_or(format!(
-                    "'{word}' needs a name and a value, such as '{word} coins 5'"
-                ))
-        };
-        let none = |d: Self| {
-            if rest.is_empty() {
-                Ok(d)
-            } else {
-                Err(format!("'{word}' stands alone, without '{rest}'"))
-            }
-        };
+        let (word, rest) = text.split_once(char::is_whitespace).map_or((text, ""), |(a, b)| (a, b.trim()));
+        let name = || if rest.is_empty() { Err(format!("'{word}' needs a name behind it, such as '{word} something'")) } else { Ok(rest.to_string()) };
+        let two = || rest.split_once(char::is_whitespace).map(|(a, b)| (a.to_string(), b.trim())).ok_or(format!("'{word}' needs a name and a value, such as '{word} coins 5'"));
+        let none = |d: Self| if rest.is_empty() { Ok(d) } else { Err(format!("'{word}' stands alone, without '{rest}'")) };
         // Names may come from an entry of a list, which is only known later.
-        let file = || {
-            name().and_then(|n| {
-                if n.contains('{') {
-                    Ok(n)
-                } else {
-                    crate::assets::plain_name(&n).map(String::from)
-                }
-            })
-        };
+        let file = || name().and_then(|n| if n.contains('{') { Ok(n) } else { crate::assets::plain_name(&n).map(String::from) });
         match word {
             "open" => Ok(Self::Open(file()?)),
             "back" => none(Self::Back),
@@ -621,27 +569,15 @@ impl Do {
             "send" => Ok(Self::Send(name()?)),
             "show" => Ok(Self::Show(file()?)),
             "hide" => Ok(Self::Hide(file()?)),
-            "set" => two()
-                .map(|(n, v)| Self::Set(n, serde_json::from_str(v).unwrap_or_else(|_| json!(v)))),
-            "add" => two().and_then(|(n, v)| {
-                Ok(Self::Add(
-                    n,
-                    v.parse::<f64>()
-                        .ok()
-                        .filter(|v| v.is_finite())
-                        .ok_or(format!("'{v}' is not a number"))?,
-                ))
-            }),
+            "set" => two().map(|(n, v)| Self::Set(n, serde_json::from_str(v).unwrap_or_else(|_| json!(v)))),
+            "add" => two().and_then(|(n, v)| Ok(Self::Add(n, v.parse::<f64>().ok().filter(|v| v.is_finite()).ok_or(format!("'{v}' is not a number"))?))),
             "flip" => Ok(Self::Flip(name()?)),
             "save" => Ok(Self::Save(file()?)),
             "load" => Ok(Self::Load(file()?)),
             "bind" => Ok(Self::Bind(name()?)),
             "reset" if matches!(rest, "settings" | "keys") => Ok(Self::Reset(rest.into())),
             "reset" => Err("'reset' needs 'settings' or 'keys' behind it".into()),
-            _ => Err(format!(
-                "'{word}' is nothing that a button can do. There are: {}",
-                Self::ALL.map(|a| a.0).join(", ")
-            )),
+            _ => Err(format!("'{word}' is nothing that a button can do. There are: {}", Self::ALL.map(|a| a.0).join(", "))),
         }
     }
     pub fn word(&self) -> &'static str {
@@ -669,19 +605,8 @@ impl Do {
     pub fn about(&self) -> String {
         match self {
             Self::Back | Self::Close | Self::Restart | Self::Quit => String::new(),
-            Self::Open(n)
-            | Self::Scene(n)
-            | Self::Send(n)
-            | Self::Show(n)
-            | Self::Hide(n)
-            | Self::Flip(n)
-            | Self::Save(n)
-            | Self::Load(n)
-            | Self::Bind(n)
-            | Self::Reset(n) => n.clone(),
-            Self::Set(n, Value::String(s)) if serde_json::from_str::<Value>(s).is_err() => {
-                format!("{n} {s}")
-            }
+            Self::Open(n) | Self::Scene(n) | Self::Send(n) | Self::Show(n) | Self::Hide(n) | Self::Flip(n) | Self::Save(n) | Self::Load(n) | Self::Bind(n) | Self::Reset(n) => n.clone(),
+            Self::Set(n, Value::String(s)) if serde_json::from_str::<Value>(s).is_err() => format!("{n} {s}"),
             Self::Set(n, v) => format!("{n} {v}"),
             Self::Add(n, v) => format!("{n} {v}"),
         }
@@ -689,11 +614,7 @@ impl Do {
 }
 impl std::fmt::Display for Do {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(
-            f,
-            "{}",
-            format!("{} {}", self.word(), self.about()).trim_end()
-        )
+        write!(f, "{}", format!("{} {}", self.word(), self.about()).trim_end())
     }
 }
 impl Serialize for Do {
@@ -776,11 +697,7 @@ impl Default for Screen {
 impl Screen {
     /// The values that it is shown with outside of a game.
     pub fn example_values(&self) -> values::Values {
-        self.values
-            .iter()
-            .chain(&self.examples)
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect()
+        self.values.iter().chain(&self.examples).map(|(k, v)| (k.clone(), v.clone())).collect()
     }
     pub fn get(&self, id: &str) -> Option<&Element> {
         self.elements.iter().find(|e| e.id == id)
@@ -790,14 +707,9 @@ impl Screen {
     }
     /// A name for a new element that isn't taken.
     pub fn free_id(&self, like: &str) -> String {
-        let base = like
-            .trim_end_matches(|c: char| c.is_ascii_digit())
-            .trim_end_matches('-');
+        let base = like.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches('-');
         let base = if base.is_empty() { "element" } else { base };
-        std::iter::once(base.to_string())
-            .chain((2..).map(|i| format!("{base}-{i}")))
-            .find(|n| self.get(n).is_none())
-            .unwrap_or_default()
+        std::iter::once(base.to_string()).chain((2..).map(|i| format!("{base}-{i}"))).find(|n| self.get(n).is_none()).unwrap_or_default()
     }
     /// Whether `id` lies somewhere in `parent`.
     pub fn lies_in(&self, id: &str, parent: &str) -> bool {
@@ -814,10 +726,7 @@ impl Screen {
     }
     /// An element and everything in it.
     pub fn with_all(&self, id: &str) -> Vec<&Element> {
-        self.elements
-            .iter()
-            .filter(|e| e.id == id || self.lies_in(&e.id, id))
-            .collect()
+        self.elements.iter().filter(|e| e.id == id || self.lies_in(&e.id, id)).collect()
     }
     pub fn remove(&mut self, id: &str) {
         let all: Vec<String> = self.with_all(id).iter().map(|e| e.id.clone()).collect();
@@ -829,21 +738,10 @@ impl Screen {
             return Err(format!("a screen can have {MOST} elements at most"));
         }
         if !self.theme.is_empty() && theme::find(&self.theme).is_none() {
-            return Err(format!(
-                "there is no theme '{}'. There are: {}",
-                self.theme,
-                theme::names()
-            ));
+            return Err(format!("there is no theme '{}'. There are: {}", self.theme, theme::names()));
         }
-        if let Some(c) = self
-            .colors
-            .keys()
-            .find(|k| !Role::ALL.iter().any(|r| r.1 == *k))
-        {
-            return Err(format!(
-                "'{c}' is no colour of a theme. There are: {}",
-                Role::ALL.map(|r| r.1).join(", ")
-            ));
+        if let Some(c) = self.colors.keys().find(|k| !Role::ALL.iter().any(|r| r.1 == *k)) {
+            return Err(format!("'{c}' is no colour of a theme. There are: {}", Role::ALL.map(|r| r.1).join(", ")));
         }
         if !(0.0..=5.0).contains(&self.seconds) {
             return Err("'seconds' must be from 0 to 5".into());
@@ -851,10 +749,7 @@ impl Screen {
         let mut seen = std::collections::HashSet::new();
         for e in &self.elements {
             if e.id.is_empty() || e.id.len() > 64 || e.id.contains(['#', '/']) {
-                return Err(format!(
-                    "'{}' can't be the id of an element. Every one needs an id of up to 64 letters, without # and /",
-                    e.id
-                ));
+                return Err(format!("'{}' can't be the id of an element. Every one needs an id of up to 64 letters, without # and /", e.id));
             }
             if !seen.insert(&e.id) {
                 return Err(format!("two elements have the id '{}'", e.id));
@@ -864,40 +759,18 @@ impl Screen {
             let bad = |why: String| Err(format!("'{}': {why}", e.id));
             if !e.parent.is_empty() {
                 if self.get(&e.parent).is_none() {
-                    return bad(format!(
-                        "there is no element '{}' for it to lie in",
-                        e.parent
-                    ));
+                    return bad(format!("there is no element '{}' for it to lie in", e.parent));
                 }
                 if self.lies_in(&e.parent, &e.id) || e.parent == e.id {
                     return bad("it can't lie in itself".into());
                 }
             }
-            let some = [
-                e.gap,
-                e.pad,
-                e.size,
-                e.weight,
-                e.outline,
-                e.line_width,
-                e.corner,
-                e.shadow,
-                e.glow,
-            ];
+            let some = [e.gap, e.pad, e.size, e.weight, e.outline, e.line_width, e.corner, e.shadow, e.glow];
             let numbers = [e.x, e.y, e.w, e.h, e.turn, e.opacity, e.min, e.step];
-            if some
-                .into_iter()
-                .flatten()
-                .chain(numbers)
-                .any(|v| !v.is_finite() || v.abs() > 1.0e6)
-            {
+            if some.into_iter().flatten().chain(numbers).any(|v| !v.is_finite() || v.abs() > 1.0e6) {
                 return bad("it has a number that is out of range".into());
             }
-            if e.w < 0.0
-                || e.h < 0.0
-                || some.into_iter().flatten().any(|v| v < 0.0)
-                || !(0.0..=1.0).contains(&e.opacity)
-            {
+            if e.w < 0.0 || e.h < 0.0 || some.into_iter().flatten().any(|v| v < 0.0) || !(0.0..=1.0).contains(&e.opacity) {
                 return bad("sizes can't be below 0, and opacity goes from 0 to 1".into());
             }
             if e.size.is_some_and(|s| !(4.0..=600.0).contains(&s)) {
@@ -909,14 +782,9 @@ impl Screen {
             if let Some(i) = e.picture.strip_prefix("icon:").filter(|i| !i.contains('{'))
                 && paint::icon(i).is_none()
             {
-                return bad(format!(
-                    "there is no icon '{i}'. There are: {}",
-                    paint::icon_names()
-                ));
+                return bad(format!("there is no icon '{i}'. There are: {}", paint::icon_names()));
             }
-            values::check_condition(&e.only)
-                .and_then(|()| values::check_condition(&e.needs))
-                .or_else(bad)?;
+            values::check_condition(&e.only).and_then(|()| values::check_condition(&e.needs)).or_else(bad)?;
         }
         Ok(())
     }
@@ -932,28 +800,7 @@ macro_rules! ready {
 }
 
 /// Screens that come with the engine. One of the project's own with the same name takes the place of one.
-pub const READY: &[Ready] = ready!(
-    "title",
-    "pause",
-    "settings",
-    "hud-adventure",
-    "hud-action",
-    "hud-rules",
-    "hud-gun",
-    "hud-talk",
-    "inventory",
-    "dialogue",
-    "shop",
-    "saves",
-    "controls",
-    "game-over",
-    "you-win",
-    "credits",
-    "rank-up",
-    "ranks",
-    "knock-out",
-    "voice-line"
-);
+pub const READY: &[Ready] = ready!("title", "pause", "settings", "hud-adventure", "hud-action", "hud-rules", "hud-gun", "hud-talk", "inventory", "dialogue", "shop", "saves", "controls", "game-over", "you-win", "credits", "rank-up", "ranks", "knock-out", "voice-line");
 
 impl Ready {
     pub fn screen(&self) -> Result<Screen, String> {
@@ -963,23 +810,15 @@ impl Ready {
 
 /// A screen from text or from what an AI tool sends.
 pub fn read(v: &Value) -> Result<Screen, String> {
-    let s: Screen =
-        serde_json::from_value(v.clone()).map_err(|e| format!("the screen can't be read: {e}"))?;
+    let s: Screen = serde_json::from_value(v.clone()).map_err(|e| format!("the screen can't be read: {e}"))?;
     s.check()?;
     Ok(s)
 }
 
 /// The project's own screens.
 pub fn own(folder: &Path) -> Vec<String> {
-    let files = std::fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|f| f.path());
-    let mut all: Vec<String> = files
-        .filter(|p| p.extension().is_some_and(|e| e == "json"))
-        .filter_map(|p| Some(p.file_stem()?.to_str()?.to_string()))
-        .collect();
+    let files = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|f| f.path());
+    let mut all: Vec<String> = files.filter(|p| p.extension().is_some_and(|e| e == "json")).filter_map(|p| Some(p.file_stem()?.to_str()?.to_string())).collect();
     all.sort();
     all
 }
@@ -987,34 +826,21 @@ pub fn own(folder: &Path) -> Vec<String> {
 /// Every screen that a game in this project can show.
 pub fn names(folder: &Path) -> Vec<String> {
     let mut all = own(folder);
-    all.extend(
-        READY
-            .iter()
-            .map(|r| r.name.to_string())
-            .filter(|n| !all.contains(n))
-            .collect::<Vec<_>>(),
-    );
+    all.extend(READY.iter().map(|r| r.name.to_string()).filter(|n| !all.contains(n)).collect::<Vec<_>>());
     all.sort();
     all
 }
 
 pub fn load(folder: &Path, name: &str) -> Result<Screen, String> {
     let file = folder.join(format!("{}.json", crate::assets::plain_name(name)?));
-    match (
-        std::fs::read_to_string(&file),
-        READY.iter().find(|r| r.name == name),
-    ) {
+    match (std::fs::read_to_string(&file), READY.iter().find(|r| r.name == name)) {
         (Ok(text), _) => {
-            let s: Screen =
-                serde_json::from_str(&text).map_err(|e| format!("menus/{name}.json: {e}"))?;
+            let s: Screen = serde_json::from_str(&text).map_err(|e| format!("menus/{name}.json: {e}"))?;
             s.check().map_err(|e| format!("menus/{name}.json: {e}"))?;
             Ok(s)
         }
         (_, Some(r)) => r.screen(),
-        _ => Err(format!(
-            "there is no menu '{name}'. There are: {}",
-            names(folder).join(", ")
-        )),
+        _ => Err(format!("there is no menu '{name}'. There are: {}", names(folder).join(", "))),
     }
 }
 
@@ -1028,9 +854,7 @@ pub(crate) fn write(folder: &Path, name: &str, v: Value) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
     let temp = path.with_extension(format!("json.{}.tmp", std::process::id()));
     let text = serde_json::to_string_pretty(&tidy(v)).map_err(|e| e.to_string())?;
-    std::fs::write(&temp, text)
-        .and_then(|_| std::fs::rename(&temp, &path))
-        .map_err(|e| format!("{}: {e}", path.display()))
+    std::fs::write(&temp, text).and_then(|_| std::fs::rename(&temp, &path)).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Numbers as people write them, without the noise of short floats.
@@ -1058,21 +882,11 @@ pub fn change(old: &Screen, ops: &Value) -> Result<Screen, String> {
     Ok(s)
 }
 
-pub(crate) fn patch<T: Serialize + serde::de::DeserializeOwned>(
-    old: &T,
-    with: &Value,
-    what: &str,
-) -> Result<T, String> {
-    let (Value::Object(mut all), Some(new)) = (json!(old), with.as_object()) else {
-        return Err(format!("'{what}' must be a set of fields"));
-    };
+pub(crate) fn patch<T: Serialize + serde::de::DeserializeOwned>(old: &T, with: &Value, what: &str) -> Result<T, String> {
+    let (Value::Object(mut all), Some(new)) = (json!(old), with.as_object()) else { return Err(format!("'{what}' must be a set of fields")) };
     for (k, v) in new {
         // Nothing means what the theme says.
-        if v.is_null() {
-            all.remove(k)
-        } else {
-            all.insert(k.clone(), v.clone())
-        };
+        if v.is_null() { all.remove(k) } else { all.insert(k.clone(), v.clone()) };
     }
     serde_json::from_value(Value::Object(all)).map_err(|e| e.to_string())
 }
@@ -1080,16 +894,7 @@ pub(crate) fn patch<T: Serialize + serde::de::DeserializeOwned>(
 fn step(s: &mut Screen, op: &Value) -> Result<(), String> {
     let id = || op["id"].as_str().ok_or("'id' is needed".to_string());
     let find = |s: &Screen, id: &str| {
-        s.at(id).ok_or_else(|| {
-            format!(
-                "there is no element '{id}'. There are: {}",
-                s.elements
-                    .iter()
-                    .map(|e| e.id.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        })
+        s.at(id).ok_or_else(|| format!("there is no element '{id}'. There are: {}", s.elements.iter().map(|e| e.id.as_str()).collect::<Vec<_>>().join(", ")))
     };
     match op["op"].as_str().unwrap_or("") {
         "screen" => {
@@ -1101,10 +906,7 @@ fn step(s: &mut Screen, op: &Value) -> Result<(), String> {
         "add" => {
             let mut e: Element = patch(&Element::default(), &op["element"], "element")?;
             if e.id.is_empty() {
-                let like = serde_json::to_value(e.kind)
-                    .ok()
-                    .and_then(|k| k.as_str().map(String::from))
-                    .unwrap_or_default();
+                let like = serde_json::to_value(e.kind).ok().and_then(|k| k.as_str().map(String::from)).unwrap_or_default();
                 e.id = s.free_id(&like);
             } else if s.get(&e.id).is_some() {
                 return Err(format!("there is an element '{}' already", e.id));
@@ -1121,10 +923,7 @@ fn step(s: &mut Screen, op: &Value) -> Result<(), String> {
             let new: Element = patch(&s.elements[i], &op["set"], "set")?;
             let renamed = new.id.clone();
             s.elements[i] = new;
-            s.elements
-                .iter_mut()
-                .filter(|e| e.parent == old)
-                .for_each(|e| e.parent = renamed.clone());
+            s.elements.iter_mut().filter(|e| e.parent == old).for_each(|e| e.parent = renamed.clone());
         }
         "delete" => {
             let id = id()?;
@@ -1140,11 +939,7 @@ fn step(s: &mut Screen, op: &Value) -> Result<(), String> {
             };
             s.elements.insert(place, e);
         }
-        other => {
-            return Err(format!(
-                "unknown op '{other}'. Use screen, add, update, delete or move"
-            ));
-        }
+        other => return Err(format!("unknown op '{other}'. Use screen, add, update, delete or move")),
     }
     Ok(())
 }
@@ -1173,35 +968,13 @@ mod tests {
 
     #[test]
     fn actions_are_written_as_they_are_read() {
-        for t in [
-            "open settings",
-            "back",
-            "send buy",
-            "set lives 3",
-            "set mode hard",
-            "add coins -5",
-            "flip map",
-            "scene level-2",
-            "load {slot}",
-            "reset keys",
-        ] {
+        for t in ["open settings", "back", "send buy", "set lives 3", "set mode hard", "add coins -5", "flip map", "scene level-2", "load {slot}", "reset keys"] {
             assert_eq!(Do::parse(t).unwrap().to_string(), t);
         }
-        for t in [
-            "open",
-            "open ../x",
-            "fly",
-            "back home",
-            "add coins much",
-            "reset",
-            "set x",
-        ] {
+        for t in ["open", "open ../x", "fly", "back home", "add coins much", "reset", "set x"] {
             assert!(Do::parse(t).is_err(), "{t}");
         }
-        assert_eq!(
-            Do::parse("set name \"7\"").unwrap(),
-            Do::Set("name".into(), json!("7"))
-        );
+        assert_eq!(Do::parse("set name \"7\"").unwrap(), Do::Set("name".into(), json!("7")));
     }
 
     #[test]
@@ -1212,45 +985,17 @@ mod tests {
             { "op": "add", "element": { "kind": "button", "in": "list", "text": "Play", "do": ["close"] } },
             { "op": "add", "element": { "kind": "button", "in": "list", "text": "Quit", "fill": "accent/40" }, "before": "button" },
         ])).unwrap();
-        assert_eq!(
-            s.elements.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
-            ["list", "button-2", "button"]
-        );
+        assert_eq!(s.elements.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(), ["list", "button-2", "button"]);
         let t = change(&s, &json!([{ "op": "update", "id": "list", "set": { "id": "all" } }, { "op": "update", "id": "button-2", "set": { "fill": null } }])).unwrap();
-        assert!(
-            t.get("button").unwrap().parent == "all" && t.get("button-2").unwrap().fill.is_none()
-        );
-        assert!(
-            change(&t, &json!([{ "op": "delete", "id": "all" }]))
-                .unwrap()
-                .elements
-                .is_empty()
-        );
+        assert!(t.get("button").unwrap().parent == "all" && t.get("button-2").unwrap().fill.is_none());
+        assert!(change(&t, &json!([{ "op": "delete", "id": "all" }])).unwrap().elements.is_empty());
         for (bad, why) in [
-            (
-                json!([{ "op": "add", "element": { "id": "x", "in": "nowhere" } }]),
-                "nowhere",
-            ),
-            (
-                json!([{ "op": "update", "id": "list", "set": { "in": "list" } }]),
-                "itself",
-            ),
-            (
-                json!([{ "op": "add", "element": { "colour": "red" } }]),
-                "unknown field",
-            ),
-            (
-                json!([{ "op": "add", "element": { "color": "red" } }]),
-                "not a colour",
-            ),
-            (
-                json!([{ "op": "add", "element": { "picture": "icon:nope" } }]),
-                "no icon",
-            ),
-            (
-                json!([{ "op": "screen", "set": { "theme": "nope" } }]),
-                "no theme",
-            ),
+            (json!([{ "op": "add", "element": { "id": "x", "in": "nowhere" } }]), "nowhere"),
+            (json!([{ "op": "update", "id": "list", "set": { "in": "list" } }]), "itself"),
+            (json!([{ "op": "add", "element": { "colour": "red" } }]), "unknown field"),
+            (json!([{ "op": "add", "element": { "color": "red" } }]), "not a colour"),
+            (json!([{ "op": "add", "element": { "picture": "icon:nope" } }]), "no icon"),
+            (json!([{ "op": "screen", "set": { "theme": "nope" } }]), "no theme"),
         ] {
             let e = change(&s, &bad).unwrap_err();
             assert!(e.contains(why), "{e}");

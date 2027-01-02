@@ -31,8 +31,7 @@ impl Reflex {
         }
     }
     pub fn parse(name: &str) -> Result<Self, String> {
-        serde_json::from_value(name.into())
-            .map_err(|_| format!("there is no Reflex setting \"{name}\". Use off, on or boost"))
+        serde_json::from_value(name.into()).map_err(|_| format!("there is no Reflex setting \"{name}\". Use off, on or boost"))
     }
 }
 
@@ -56,38 +55,25 @@ macro_rules! stand_in {
     }};
 }
 
-unsafe extern "system" fn instance_proc(
-    instance: vk::Instance,
-    name: *const c_char,
-) -> vk::PFN_vkVoidFunction {
+unsafe extern "system" fn instance_proc(instance: vk::Instance, name: *const c_char) -> vk::PFN_vkVoidFunction {
     let real = unsafe { INSTANCE_PROC.get()?(instance, name) };
     if !instance.is_null() {
         INSTANCE.store(instance.as_raw(), Relaxed);
     }
     match unsafe { CStr::from_ptr(name) }.to_bytes() {
-        b"vkGetDeviceProcAddr" => {
-            stand_in!(real, DEVICE_PROC, device_proc, vk::PFN_vkGetDeviceProcAddr)
-        }
+        b"vkGetDeviceProcAddr" => stand_in!(real, DEVICE_PROC, device_proc, vk::PFN_vkGetDeviceProcAddr),
         b"vkCreateDevice" => stand_in!(real, CREATE_DEVICE, create_device, vk::PFN_vkCreateDevice),
         _ => real,
     }
 }
 
-unsafe extern "system" fn device_proc(
-    device: vk::Device,
-    name: *const c_char,
-) -> vk::PFN_vkVoidFunction {
+unsafe extern "system" fn device_proc(device: vk::Device, name: *const c_char) -> vk::PFN_vkVoidFunction {
     let real = unsafe { DEVICE_PROC.get()?(device, name) };
     if !READY.load(Relaxed) {
         return real;
     }
     match unsafe { CStr::from_ptr(name) }.to_bytes() {
-        b"vkCreateSwapchainKHR" => stand_in!(
-            real,
-            CREATE_SWAPCHAIN,
-            create_swapchain,
-            vk::PFN_vkCreateSwapchainKHR
-        ),
+        b"vkCreateSwapchainKHR" => stand_in!(real, CREATE_SWAPCHAIN, create_swapchain, vk::PFN_vkCreateSwapchainKHR),
         b"vkQueuePresentKHR" => stand_in!(real, PRESENT, present, vk::PFN_vkQueuePresentKHR),
         _ => real,
     }
@@ -98,43 +84,23 @@ const NEEDED: [&CStr; 2] = [ash::nv::low_latency2::NAME, ash::khr::present_id::N
 /// What the driver of this card can add.
 unsafe fn extensions(card: vk::PhysicalDevice) -> Option<Vec<vk::ExtensionProperties>> {
     let instance = vk::Instance::from_raw(INSTANCE.load(Relaxed));
-    let f = unsafe {
-        INSTANCE_PROC.get()?(instance, c"vkEnumerateDeviceExtensionProperties".as_ptr())?
-    };
-    let list = unsafe {
-        std::mem::transmute::<
-            unsafe extern "system" fn(),
-            vk::PFN_vkEnumerateDeviceExtensionProperties,
-        >(f)
-    };
+    let f = unsafe { INSTANCE_PROC.get()?(instance, c"vkEnumerateDeviceExtensionProperties".as_ptr())? };
+    let list = unsafe { std::mem::transmute::<unsafe extern "system" fn(), vk::PFN_vkEnumerateDeviceExtensionProperties>(f) };
     let mut count = 0;
-    unsafe { list(card, std::ptr::null(), &mut count, std::ptr::null_mut()) }
-        .result()
-        .ok()?;
+    unsafe { list(card, std::ptr::null(), &mut count, std::ptr::null_mut()) }.result().ok()?;
     let mut all = vec![vk::ExtensionProperties::default(); count as usize];
-    unsafe { list(card, std::ptr::null(), &mut count, all.as_mut_ptr()) }
-        .result()
-        .ok()?;
+    unsafe { list(card, std::ptr::null(), &mut count, all.as_mut_ptr()) }.result().ok()?;
     Some(all)
 }
 
 unsafe extern "system" fn create_device(
-    card: vk::PhysicalDevice,
-    info: *const vk::DeviceCreateInfo<'_>,
-    memory: *const vk::AllocationCallbacks<'_>,
-    out: *mut vk::Device,
+    card: vk::PhysicalDevice, info: *const vk::DeviceCreateInfo<'_>, memory: *const vk::AllocationCallbacks<'_>, out: *mut vk::Device,
 ) -> vk::Result {
-    let Some(real) = CREATE_DEVICE.get() else {
-        return vk::Result::ERROR_INITIALIZATION_FAILED;
-    };
+    let Some(real) = CREATE_DEVICE.get() else { return vk::Result::ERROR_INITIALIZATION_FAILED };
     let there = unsafe { extensions(card) }.unwrap_or_default();
-    let has = |all: &[&CStr]| {
-        all.iter()
-            .all(|n| there.iter().any(|e| e.extension_name_as_c_str() == Ok(n)))
-    };
+    let has = |all: &[&CStr]| all.iter().all(|n| there.iter().any(|e| e.extension_name_as_c_str() == Ok(n)));
     let reflex = has(&NEEDED);
-    let dlss = crate::dlss::device_extensions(vk::Instance::from_raw(INSTANCE.load(Relaxed)), card)
-        .filter(|n| has(n));
+    let dlss = crate::dlss::device_extensions(vk::Instance::from_raw(INSTANCE.load(Relaxed)), card).filter(|n| has(n));
     // With everything, then with less, should the driver not like it.
     for (reflex, dlss) in [(reflex, dlss.as_deref()), (reflex, None)] {
         if !reflex && dlss.is_none() {
@@ -143,14 +109,9 @@ unsafe extern "system" fn create_device(
         let mut more = unsafe { *info };
         let mut names = match more.enabled_extension_count {
             0 => vec![],
-            n => unsafe { std::slice::from_raw_parts(more.pp_enabled_extension_names, n as usize) }
-                .to_vec(),
+            n => unsafe { std::slice::from_raw_parts(more.pp_enabled_extension_names, n as usize) }.to_vec(),
         };
-        for n in NEEDED
-            .iter()
-            .filter(|_| reflex)
-            .chain(dlss.unwrap_or_default())
-        {
+        for n in NEEDED.iter().filter(|_| reflex).chain(dlss.unwrap_or_default()) {
             if !names.iter().any(|e| unsafe { CStr::from_ptr(*e) } == *n) {
                 names.push(n.as_ptr());
             }
@@ -173,37 +134,20 @@ unsafe extern "system" fn create_device(
 }
 
 unsafe extern "system" fn create_swapchain(
-    device: vk::Device,
-    info: *const vk::SwapchainCreateInfoKHR<'_>,
-    memory: *const vk::AllocationCallbacks<'_>,
-    out: *mut vk::SwapchainKHR,
+    device: vk::Device, info: *const vk::SwapchainCreateInfoKHR<'_>, memory: *const vk::AllocationCallbacks<'_>, out: *mut vk::SwapchainKHR,
 ) -> vk::Result {
-    let Some(real) = CREATE_SWAPCHAIN.get() else {
-        return vk::Result::ERROR_INITIALIZATION_FAILED;
-    };
+    let Some(real) = CREATE_SWAPCHAIN.get() else { return vk::Result::ERROR_INITIALIZATION_FAILED };
     let mut more = unsafe { *info };
     let mut latency = vk::SwapchainLatencyCreateInfoNV::default().latency_mode_enable(true);
     latency.p_next = more.p_next;
     more.p_next = (&raw const latency).cast();
     let result = unsafe { real(device, &more, memory, out) };
-    SWAPCHAIN.store(
-        if result == vk::Result::SUCCESS {
-            unsafe { *out }.as_raw()
-        } else {
-            0
-        },
-        Relaxed,
-    );
+    SWAPCHAIN.store(if result == vk::Result::SUCCESS { unsafe { *out }.as_raw() } else { 0 }, Relaxed);
     result
 }
 
-unsafe extern "system" fn present(
-    queue: vk::Queue,
-    info: *const vk::PresentInfoKHR<'_>,
-) -> vk::Result {
-    let Some(real) = PRESENT.get() else {
-        return vk::Result::ERROR_INITIALIZATION_FAILED;
-    };
+unsafe extern "system" fn present(queue: vk::Queue, info: *const vk::PresentInfoKHR<'_>) -> vk::Result {
+    let Some(real) = PRESENT.get() else { return vk::Result::ERROR_INITIALIZATION_FAILED };
     let mut more = unsafe { *info };
     // One window, so one number.
     let id = [FRAME.load(Relaxed)];
@@ -223,9 +167,7 @@ pub fn instance() -> Option<wgpu::Instance> {
     unsafe {
         let library: &'static ash::Entry = Box::leak(Box::new(ash::Entry::load().ok()?));
         let _ = INSTANCE_PROC.set(library.static_fn().get_instance_proc_addr);
-        let entry = ash::Entry::from_static_fn(ash::StaticFn {
-            get_instance_proc_addr: instance_proc,
-        });
+        let entry = ash::Entry::from_static_fn(ash::StaticFn { get_instance_proc_addr: instance_proc });
         let version = entry.try_enumerate_instance_version().ok()??;
         if version < vk::API_VERSION_1_3 {
             return None;
@@ -237,36 +179,10 @@ pub fn instance() -> Option<wgpu::Instance> {
             }
         }
         let names: Vec<_> = extensions.iter().map(|e| e.as_ptr()).collect();
-        let app = vk::ApplicationInfo::default()
-            .application_name(c"railshot")
-            .engine_name(c"railshot")
-            .api_version(vk::API_VERSION_1_3);
-        let raw = entry
-            .create_instance(
-                &vk::InstanceCreateInfo::default()
-                    .application_info(&app)
-                    .enabled_extension_names(&names),
-                None,
-            )
-            .ok()?;
-        let optimus = entry
-            .enumerate_instance_layer_properties()
-            .ok()?
-            .iter()
-            .any(|l| l.layer_name_as_c_str() == Ok(c"VK_LAYER_NV_optimus"));
-        let hal = vulkan::Instance::from_raw(
-            entry,
-            raw,
-            version,
-            0,
-            None,
-            extensions,
-            flags,
-            Default::default(),
-            optimus,
-            None,
-        )
-        .ok()?;
+        let app = vk::ApplicationInfo::default().application_name(c"railshot").engine_name(c"railshot").api_version(vk::API_VERSION_1_3);
+        let raw = entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app).enabled_extension_names(&names), None).ok()?;
+        let optimus = entry.enumerate_instance_layer_properties().ok()?.iter().any(|l| l.layer_name_as_c_str() == Ok(c"VK_LAYER_NV_optimus"));
+        let hal = vulkan::Instance::from_raw(entry, raw, version, 0, None, extensions, flags, Default::default(), optimus, None).ok()?;
         Some(wgpu::Instance::from_hal::<wgpu::hal::api::Vulkan>(hal))
     }
 }
@@ -300,38 +216,19 @@ impl Timing {
         unsafe {
             let hal = device.as_hal::<wgpu::hal::api::Vulkan>()?;
             let raw = hal.raw_device().clone();
-            let calls =
-                ash::nv::low_latency2::Device::new(hal.shared_instance().raw_instance(), &raw);
-            let mut kind =
-                vk::SemaphoreTypeCreateInfo::default().semaphore_type(vk::SemaphoreType::TIMELINE);
-            let semaphore = raw
-                .create_semaphore(
-                    &vk::SemaphoreCreateInfo::default().push_next(&mut kind),
-                    None,
-                )
-                .ok()?;
-            Some(Self {
-                calls,
-                device: raw,
-                semaphore,
-                count: 0,
-                told: (0, Reflex::Off),
-                mode,
-            })
+            let calls = ash::nv::low_latency2::Device::new(hal.shared_instance().raw_instance(), &raw);
+            let mut kind = vk::SemaphoreTypeCreateInfo::default().semaphore_type(vk::SemaphoreType::TIMELINE);
+            let semaphore = raw.create_semaphore(&vk::SemaphoreCreateInfo::default().push_next(&mut kind), None).ok()?;
+            Some(Self { calls, device: raw, semaphore, count: 0, told: (0, Reflex::Off), mode })
         }
     }
 
     fn mark(&self, marker: vk::LatencyMarkerNV) {
         let chain = SWAPCHAIN.load(Relaxed);
         if chain != 0 {
-            let info = vk::SetLatencyMarkerInfoNV::default()
-                .present_id(FRAME.load(Relaxed))
-                .marker(marker);
+            let info = vk::SetLatencyMarkerInfoNV::default().present_id(FRAME.load(Relaxed)).marker(marker);
             // SAFETY: the window's chain of pictures is alive while frames are drawn to it.
-            unsafe {
-                self.calls
-                    .set_latency_marker(vk::SwapchainKHR::from_raw(chain), &info)
-            };
+            unsafe { self.calls.set_latency_marker(vk::SwapchainKHR::from_raw(chain), &info) };
         }
     }
 
@@ -346,28 +243,18 @@ impl Timing {
         // SAFETY: as above. The semaphore belongs to this device.
         unsafe {
             if self.told != (chain, self.mode) {
-                let info = vk::LatencySleepModeInfoNV::default()
-                    .low_latency_mode(self.mode != Reflex::Off)
-                    .low_latency_boost(self.mode == Reflex::Boost);
-                if self
-                    .calls
-                    .set_latency_sleep_mode(swapchain, Some(&info))
-                    .is_err()
-                {
+                let info = vk::LatencySleepModeInfoNV::default().low_latency_mode(self.mode != Reflex::Off).low_latency_boost(self.mode == Reflex::Boost);
+                if self.calls.set_latency_sleep_mode(swapchain, Some(&info)).is_err() {
                     return;
                 }
                 self.told = (chain, self.mode);
             }
             if self.mode != Reflex::Off {
                 self.count += 1;
-                let info = vk::LatencySleepInfoNV::default()
-                    .signal_semaphore(self.semaphore)
-                    .value(self.count);
+                let info = vk::LatencySleepInfoNV::default().signal_semaphore(self.semaphore).value(self.count);
                 if self.calls.latency_sleep(swapchain, &info).is_ok() {
                     let (all, values) = ([self.semaphore], [self.count]);
-                    let wait = vk::SemaphoreWaitInfo::default()
-                        .semaphores(&all)
-                        .values(&values);
+                    let wait = vk::SemaphoreWaitInfo::default().semaphores(&all).values(&values);
                     // Never longer than a slow frame, whatever the driver does.
                     let _ = self.device.wait_semaphores(&wait, 100_000_000);
                 }
@@ -400,25 +287,12 @@ impl Timing {
         let mut reports = [vk::LatencyTimingsFrameReportNV::default(); 64];
         let mut info = vk::GetLatencyMarkerInfoNV::default().timings(&mut reports);
         // SAFETY: as above.
-        unsafe {
-            self.calls
-                .get_latency_timings(vk::SwapchainKHR::from_raw(chain), &mut info)
-        };
-        let whole: Vec<_> = reports
-            .iter()
-            .filter(|r| {
-                r.input_sample_time_us > 0 && r.gpu_render_end_time_us > r.input_sample_time_us
-            })
-            .collect();
-        let mean = |f: &dyn Fn(&vk::LatencyTimingsFrameReportNV) -> u64| {
-            whole.iter().map(|r| f(r) as f32).sum::<f32>() / whole.len() as f32 / 1000.0
-        };
+        unsafe { self.calls.get_latency_timings(vk::SwapchainKHR::from_raw(chain), &mut info) };
+        let whole: Vec<_> = reports.iter().filter(|r| r.input_sample_time_us > 0 && r.gpu_render_end_time_us > r.input_sample_time_us).collect();
+        let mean = |f: &dyn Fn(&vk::LatencyTimingsFrameReportNV) -> u64| whole.iter().map(|r| f(r) as f32).sum::<f32>() / whole.len() as f32 / 1000.0;
         (!whole.is_empty()).then(|| Delay {
             input_to_picture_ms: mean(&|r| r.gpu_render_end_time_us - r.input_sample_time_us),
-            waiting_in_line_ms: mean(&|r| {
-                r.gpu_render_start_time_us
-                    .saturating_sub(r.render_submit_start_time_us)
-            }),
+            waiting_in_line_ms: mean(&|r| r.gpu_render_start_time_us.saturating_sub(r.render_submit_start_time_us)),
         })
     }
 }

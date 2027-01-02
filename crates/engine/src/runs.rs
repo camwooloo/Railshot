@@ -16,9 +16,7 @@ const LEAST: usize = 2;
 
 /// Milliseconds since 1970.
 pub fn clock() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as u64)
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
 
 /// Not in AppData, where some programs that start us see a copy of their own.
@@ -47,13 +45,7 @@ pub fn write(file: &Path, value: &impl Serialize) -> Result<(), String> {
 }
 
 pub fn open_lock(path: &Path) -> Result<File, String> {
-    File::options()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .read(true)
-        .open(path)
-        .map_err(|e| format!("{}: {e}", path.display()))
+    File::options().create(true).truncate(false).write(true).read(true).open(path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Take a lock if it is free right now.
@@ -97,19 +89,13 @@ pub struct Run {
 
 impl Run {
     pub fn join(mut entry: Entry) -> Result<Self, String> {
-        let folder = home()
-            .ok_or("this PC has no folder for its user")?
-            .join("running");
+        let folder = home().ok_or("this PC has no folder for its user")?.join("running");
         std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         (entry.pid, entry.started) = (std::process::id(), clock());
         let _ = std::fs::remove_file(folder.join(format!("{}.stop", entry.pid)));
         let lock = open_lock(&folder.join(format!("{}.lock", entry.pid)))?;
         lock.lock().map_err(|e| e.to_string())?;
-        let run = Self {
-            folder,
-            entry,
-            lock: Some(lock),
-        };
+        let run = Self { folder, entry, lock: Some(lock) };
         run.tell()?;
         Ok(run)
     }
@@ -150,13 +136,7 @@ impl Run {
                     self.change(|e| e.waiting = None);
                     return Ok(());
                 }
-                self.change(|e| {
-                    e.waiting = Some(if most == 1 {
-                        "Waits until the other test has finished".into()
-                    } else {
-                        format!("Waits until one of {most} tests has finished")
-                    })
-                });
+                self.change(|e| e.waiting = Some(if most == 1 { "Waits until the other test has finished".into() } else { format!("Waits until one of {most} tests has finished") }));
             }
             if self.told_to_stop() {
                 return Err("stopped by the person at the computer".into());
@@ -176,27 +156,16 @@ impl Drop for Run {
 }
 
 fn first_in_line(all: &[Entry], me: &Entry, most: usize) -> bool {
-    let others = || {
-        all.iter()
-            .filter(|e| e.background && !e.measures && e.pid != me.pid)
-    };
+    let others = || all.iter().filter(|e| e.background && !e.measures && e.pid != me.pid);
     let running = others().filter(|e| e.waiting.is_none()).count();
-    let before = others()
-        .filter(|e| e.waiting.is_some() && (e.started, e.pid) < (me.started, me.pid))
-        .count();
+    let before = others().filter(|e| e.waiting.is_some() && (e.started, e.pid) < (me.started, me.pid)).count();
     running + before < most
 }
 
 /// Every engine that runs now, the oldest first. Cleans up after those that crashed.
 pub fn running() -> Vec<Entry> {
-    let Some(folder) = home().map(|h| h.join("running")) else {
-        return vec![];
-    };
-    let files = std::fs::read_dir(&folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|f| f.path());
+    let Some(folder) = home().map(|h| h.join("running")) else { return vec![] };
+    let files = std::fs::read_dir(&folder).into_iter().flatten().flatten().map(|f| f.path());
     let mut all: Vec<Entry> = files
         .filter(|f| f.extension().is_some_and(|e| e == "json"))
         .filter_map(|f| {
@@ -225,17 +194,11 @@ pub struct Settings {
 impl Settings {
     pub fn load() -> Self {
         let text = home().and_then(|h| std::fs::read_to_string(h.join("settings.json")).ok());
-        text.and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+        text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
     }
     #[cfg_attr(not(windows), allow(dead_code))]
     pub fn save(&self) -> Result<(), String> {
-        write(
-            &home()
-                .ok_or("this PC has no folder for its user")?
-                .join("settings.json"),
-            self,
-        )
+        write(&home().ok_or("this PC has no folder for its user")?.join("settings.json"), self)
     }
     pub fn at_once(&self) -> usize {
         self.at_once.unwrap_or_else(fitting).clamp(1, 16)
@@ -250,11 +213,7 @@ fn fitting() -> usize {
 
 fn most_at_once() -> usize {
     let most = Settings::load().at_once();
-    if Load::now().is_some_and(|l| l.in_use) {
-        most.min(LEAST)
-    } else {
-        most
-    }
+    if Load::now().is_some_and(|l| l.in_use) { most.min(LEAST) } else { most }
 }
 
 /// The right to use the graphics card for a moment. Ends when it is dropped.
@@ -266,15 +225,7 @@ fn place(i: usize) -> Option<PathBuf> {
 
 /// Somebody measures speed, or is about to. Everything else on the graphics card and the processor rests.
 pub fn measuring() -> bool {
-    let Some(f) = home().and_then(|h| {
-        File::options()
-            .read(true)
-            .write(true)
-            .open(h.join("measuring.lock"))
-            .ok()
-    }) else {
-        return false;
-    };
+    let Some(f) = home().and_then(|h| File::options().read(true).write(true).open(h.join("measuring.lock")).ok()) else { return false };
     f.try_lock_shared().is_err()
 }
 
@@ -309,13 +260,10 @@ impl Measuring {
     /// Call this again and again until it returns true. The PC is then ours until this is dropped.
     pub fn ready(&mut self) -> bool {
         if self.0.is_empty() {
-            self.0
-                .extend(home().and_then(|h| grab(&h.join("measuring.lock"))));
+            self.0.extend(home().and_then(|h| grab(&h.join("measuring.lock"))));
         }
         while (1..=DRAWING).contains(&self.0.len()) {
-            let Some(f) = place(self.0.len() - 1).and_then(|p| grab(&p)) else {
-                return false;
-            };
+            let Some(f) = place(self.0.len() - 1).and_then(|p| grab(&p)) else { return false };
             self.0.push(f);
         }
         !self.0.is_empty()
@@ -327,13 +275,7 @@ mod tests {
     use super::*;
 
     fn entry(pid: u32, started: u64, waiting: bool) -> Entry {
-        Entry {
-            pid,
-            started,
-            background: true,
-            waiting: waiting.then(String::new),
-            ..Default::default()
-        }
+        Entry { pid, started, background: true, waiting: waiting.then(String::new), ..Default::default() }
     }
 
     #[test]
@@ -343,14 +285,8 @@ mod tests {
         assert!(!first_in_line(&all, &b, 1));
         assert!(first_in_line(&all, &b, 2) && !first_in_line(&all, &c, 2));
         assert!(first_in_line(&all, &c, 3));
-        let window = Entry {
-            background: false,
-            ..a
-        };
-        assert!(
-            first_in_line(&[window, b.clone()], &b, 1),
-            "a window of the person takes no place"
-        );
+        let window = Entry { background: false, ..a };
+        assert!(first_in_line(&[window, b.clone()], &b, 1), "a window of the person takes no place");
     }
 
     /// One test for all of it, because they share one folder.
@@ -359,20 +295,10 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("railshot-runs-{}", std::process::id()));
         // SAFETY: no other test reads this name.
         unsafe { std::env::set_var("RAILSHOT_HOME", &folder) };
-        let run = Run::join(Entry {
-            name: "jump".into(),
-            ..Default::default()
-        })
-        .unwrap();
+        let run = Run::join(Entry { name: "jump".into(), ..Default::default() }).unwrap();
         // One that crashed: a file, but nobody holds its lock.
         write(&folder.join("running/99.json"), &entry(99, 1, false)).unwrap();
-        assert_eq!(
-            running()
-                .iter()
-                .map(|e| e.name.as_str())
-                .collect::<Vec<_>>(),
-            ["jump"]
-        );
+        assert_eq!(running().iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["jump"]);
         assert!(!folder.join("running/99.json").exists());
         drop(run);
         assert!(running().is_empty());
@@ -381,15 +307,9 @@ mod tests {
         let (a, b) = (try_to_draw(false).unwrap(), try_to_draw(false).unwrap());
         assert!(try_to_draw(false).is_none(), "only two at a time");
         drop(b);
-        assert!(
-            try_to_draw(true).is_none(),
-            "only one while the person needs the PC"
-        );
+        assert!(try_to_draw(true).is_none(), "only one while the person needs the PC");
         let mut m = Measuring::default();
-        assert!(
-            !m.ready() && measuring() && try_to_draw(false).is_none(),
-            "nobody new may draw"
-        );
+        assert!(!m.ready() && measuring() && try_to_draw(false).is_none(), "nobody new may draw");
         assert!(!Measuring::default().ready());
         drop(a);
         assert!(m.ready() && try_to_draw(false).is_none());

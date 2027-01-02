@@ -71,10 +71,7 @@ words!(
 impl What {
     /// It decides where a layer is, and what it is like before.
     pub fn places(self) -> bool {
-        matches!(
-            self,
-            Self::Join | Self::Appear | Self::Arrive | Self::Shatter
-        )
+        matches!(self, Self::Join | Self::Appear | Self::Arrive | Self::Shatter)
     }
 }
 
@@ -121,24 +118,12 @@ impl Ease {
             Self::Both => t * t * (3.0 - 2.0 * t),
             Self::Snap => {
                 // A breath outwards first.
-                if t < 0.35 {
-                    -0.12 * (t / 0.35 * std::f32::consts::PI).sin()
-                } else {
-                    ((t - 0.35) / 0.65).powi(4)
-                }
+                if t < 0.35 { -0.12 * (t / 0.35 * std::f32::consts::PI).sin() } else { ((t - 0.35) / 0.65).powi(4) }
             }
             Self::Spring => 1.0 - (-6.5 * t).exp() * (t * 11.0).cos() * (1.0 - t),
             Self::Bounce => {
                 let b = |t: f32| 7.5625 * t * t;
-                if t < 0.3636 {
-                    b(t)
-                } else if t < 0.7273 {
-                    b(t - 0.5455) + 0.75
-                } else if t < 0.9091 {
-                    b(t - 0.8182) + 0.9375
-                } else {
-                    b(t - 0.9545) + 0.984_375
-                }
+                if t < 0.3636 { b(t) } else if t < 0.7273 { b(t - 0.5455) + 0.75 } else if t < 0.9091 { b(t - 0.8182) + 0.9375 } else { b(t - 0.9545) + 0.984_375 }
             }
         }
     }
@@ -382,8 +367,7 @@ impl Move {
         })
     }
     pub fn before(&self) -> f32 {
-        self.before
-            .unwrap_or(if self.what == What::Join { 0.4 } else { 0.0 })
+        self.before.unwrap_or(if self.what == What::Join { 0.4 } else { 0.0 })
     }
     pub fn power(&self) -> f32 {
         self.power.unwrap_or(1.0)
@@ -420,59 +404,27 @@ impl Badge {
     }
     /// When everything that happens once is over.
     pub fn length(&self) -> f32 {
-        self.moves
-            .iter()
-            .filter(|m| m.again == 0.0 || m.what.places())
-            .map(Move::end)
-            .fold(0.0, f32::max)
+        self.moves.iter().filter(|m| m.again == 0.0 || m.what.places()).map(Move::end).fold(0.0, f32::max)
     }
     /// Something moves at this time.
     pub fn busy(&self, t: f32) -> bool {
-        t < self.length()
-            || self
-                .moves
-                .iter()
-                .any(|m| m.again > 0.0 && m.part(t).is_some())
+        t < self.length() || self.moves.iter().any(|m| m.again > 0.0 && m.part(t).is_some())
     }
     /// In how many seconds something moves again, after a time at which nothing does.
     pub fn next(&self, t: f32) -> Option<f32> {
         if self.busy(t) {
             return None;
         }
-        self.moves
-            .iter()
-            .filter(|m| m.again > 0.0 && !m.what.places())
-            .map(|m| {
-                if t < m.at {
-                    m.at - t
-                } else {
-                    let round = m.again.max(m.long());
-                    round - (t - m.at) % round
-                }
-            })
-            .min_by(f32::total_cmp)
+        self.moves.iter().filter(|m| m.again > 0.0 && !m.what.places()).map(|m| if t < m.at { m.at - t } else { let round = m.again.max(m.long()); round - (t - m.at) % round }).min_by(f32::total_cmp)
     }
     /// Give it a whole timeline that fits its layers: what lies flat comes first, then frames close, then the rest arrives.
     pub fn animate(&mut self, style: Style) {
         self.moves.clear();
         let area = |l: &Layer| l.w * l.h;
-        let Some(big) = self
-            .layers
-            .iter()
-            .filter(|l| !l.hidden)
-            .max_by(|a, b| area(a).total_cmp(&area(b)))
-            .map(|l| l.id.clone())
-        else {
-            return;
-        };
+        let Some(big) = self.layers.iter().filter(|l| !l.hidden).max_by(|a, b| area(a).total_cmp(&area(b))).map(|l| l.id.clone()) else { return };
         let most = self.get(&big).map_or(1.0, area);
         let add = |all: &mut Vec<Move>, layer: &str, what: What, at: f32, f: &dyn Fn(&mut Move)| {
-            let mut m = Move {
-                layer: layer.into(),
-                what,
-                at: (at * 100.0).round() / 100.0,
-                ..Default::default()
-            };
+            let mut m = Move { layer: layer.into(), what, at: (at * 100.0).round() / 100.0, ..Default::default() };
             f(&mut m);
             all.push(m);
         };
@@ -487,41 +439,22 @@ impl Badge {
             let large = area(l) > most * 0.3;
             match style {
                 Style::Calm => {
-                    add(&mut all, &l.id, What::Appear, late as f32 * 0.09, &|m| {
-                        m.long = Some(0.6)
-                    });
+                    add(&mut all, &l.id, What::Appear, late as f32 * 0.09, &|m| m.long = Some(0.6));
                     late += 1;
                 }
                 Style::Pop => {
-                    add(&mut all, &l.id, What::Arrive, late as f32 * 0.06, &|m| {
-                        m.size = Some(0.0)
-                    });
+                    add(&mut all, &l.id, What::Arrive, late as f32 * 0.06, &|m| m.size = Some(0.0));
                     late += 1;
                 }
-                _ if l.finish == Finish::Glass && large => {
-                    add(&mut all, &l.id, What::Appear, 0.0, &|m| {
-                        m.before = Some(0.3)
-                    })
-                }
+                _ if l.finish == Finish::Glass && large => add(&mut all, &l.id, What::Appear, 0.0, &|m| m.before = Some(0.3)),
                 _ if large && frames < 3 => {
-                    let cut = Cut::ALL[if style == Style::Grand {
-                        [2, 3, 0][frames]
-                    } else {
-                        [0, 1, 2][frames]
-                    }]
-                    .0;
+                    let cut = Cut::ALL[if style == Style::Grand { [2, 3, 0][frames] } else { [0, 1, 2][frames] }].0;
                     add(&mut all, &l.id, What::Join, 0.1, &|m| m.cut = cut);
                     frames += 1;
                 }
                 _ => {
                     let turn = if late % 2 == 0 { 0.0 } else { 90.0 };
-                    add(
-                        &mut all,
-                        &l.id,
-                        What::Arrive,
-                        hit + 0.05 + late as f32 * 0.09,
-                        &|m| (m.size, m.turn) = (Some(0.2), turn),
-                    );
+                    add(&mut all, &l.id, What::Arrive, hit + 0.05 + late as f32 * 0.09, &|m| (m.size, m.turn) = (Some(0.2), turn));
                     late += 1;
                 }
             }
@@ -533,54 +466,31 @@ impl Badge {
         };
         if style != Style::Calm {
             add(&mut all, "", What::Flash, hit, &|m| m.power = Some(strong));
-            add(&mut all, "", What::Rings, hit, &|m| {
-                m.count = (style == Style::Grand).then_some(3)
-            });
-            add(&mut all, "", What::Sparks, hit, &|m| {
-                m.count = Some(if style == Style::Grand { 18 } else { 9 })
-            });
+            add(&mut all, "", What::Rings, hit, &|m| m.count = (style == Style::Grand).then_some(3));
+            add(&mut all, "", What::Sparks, hit, &|m| m.count = Some(if style == Style::Grand { 18 } else { 9 }));
         }
         add(&mut all, "", What::Glow, hit, &|m| m.power = Some(strong));
         if style == Style::Grand {
             add(&mut all, "", What::Shake, hit, &|_| {});
         }
-        add(&mut all, "", What::Sound, hit, &|m| {
-            m.sound = if style == Style::Grand {
-                "level-up"
-            } else {
-                "ui-confirm"
-            }
-            .into()
-        });
+        add(&mut all, "", What::Sound, hit, &|m| m.sound = if style == Style::Grand { "level-up" } else { "ui-confirm" }.into());
         add(&mut all, "", What::Trace, hit + 0.3, &|_| {});
         add(&mut all, "", What::Shine, hit + 0.8, &|_| {});
         self.moves = all;
     }
     pub fn free_id(&self, like: &str) -> String {
-        let base = like
-            .trim_end_matches(|c: char| c.is_ascii_digit())
-            .trim_end_matches('-');
+        let base = like.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches('-');
         let base = if base.is_empty() { "layer" } else { base };
-        std::iter::once(base.to_string())
-            .chain((2..).map(|i| format!("{base}-{i}")))
-            .find(|n| self.get(n).is_none())
-            .unwrap_or_default()
+        std::iter::once(base.to_string()).chain((2..).map(|i| format!("{base}-{i}"))).find(|n| self.get(n).is_none()).unwrap_or_default()
     }
     /// Sounds that start after `from` and up to `to`.
     pub fn sounds(&self, from: f32, to: f32) -> Vec<String> {
-        self.moves
-            .iter()
-            .filter(|m| m.what == What::Sound && !m.sound.is_empty() && m.at > from && m.at <= to)
-            .map(|m| m.sound.clone())
-            .collect()
+        self.moves.iter().filter(|m| m.what == What::Sound && !m.sound.is_empty() && m.at > from && m.at <= to).map(|m| m.sound.clone()).collect()
     }
 
     pub fn check(&self) -> Result<(), String> {
         if self.layers.len() > MOST || self.moves.len() > MOST * 2 {
-            return Err(format!(
-                "a badge can have {MOST} layers and {} moves at most",
-                MOST * 2
-            ));
+            return Err(format!("a badge can have {MOST} layers and {} moves at most", MOST * 2));
         }
         let mut seen = std::collections::HashSet::new();
         for l in &self.layers {
@@ -591,67 +501,24 @@ impl Badge {
             if !seen.insert(&l.id) {
                 return bad("there are two with this id");
             }
-            let all = [
-                l.x,
-                l.y,
-                l.w,
-                l.h,
-                l.turn,
-                l.inner.unwrap_or(0.0),
-                l.round,
-                l.bend,
-                l.hollow,
-                l.around,
-                l.spread.unwrap_or(0.0),
-                l.start,
-                l.apart,
-                l.depth,
-                l.fold,
-                l.bright.unwrap_or(1.0),
-                l.edge,
-                l.shadow,
-                l.glow,
-                l.solid.unwrap_or(1.0),
-            ];
+            let all = [l.x, l.y, l.w, l.h, l.turn, l.inner.unwrap_or(0.0), l.round, l.bend, l.hollow, l.around, l.spread.unwrap_or(0.0), l.start, l.apart, l.depth, l.fold, l.bright.unwrap_or(1.0), l.edge, l.shadow, l.glow, l.solid.unwrap_or(1.0)];
             if all.iter().any(|v| !v.is_finite() || v.abs() > 1000.0) {
                 return bad("it has a number that is out of range");
             }
             if l.w < 1.0 || l.h < 1.0 || l.w > 400.0 || l.h > 400.0 {
                 return bad("w and h go from 1 to 400");
             }
-            if [
-                l.round,
-                l.hollow,
-                l.around,
-                l.depth,
-                l.edge,
-                l.shadow,
-                l.glow,
-                l.fold,
-                l.bright.unwrap_or(1.0),
-            ]
-            .iter()
-            .any(|v| *v < 0.0)
-            {
-                return bad(
-                    "round, hollow, around, depth, edge, shadow, glow, fold and bright can't be below 0",
-                );
+            if [l.round, l.hollow, l.around, l.depth, l.edge, l.shadow, l.glow, l.fold, l.bright.unwrap_or(1.0)].iter().any(|v| *v < 0.0) {
+                return bad("round, hollow, around, depth, edge, shadow, glow, fold and bright can't be below 0");
             }
-            if l.bend.abs() > 1.0
-                || !(0.0..=1.0).contains(&l.solid.unwrap_or(1.0))
-                || !(0.0..=1.0).contains(&l.inner.unwrap_or(0.5))
-            {
+            if l.bend.abs() > 1.0 || !(0.0..=1.0).contains(&l.solid.unwrap_or(1.0)) || !(0.0..=1.0).contains(&l.inner.unwrap_or(0.5)) {
                 return bad("bend goes from -1 to 1, solid and inner from 0 to 1");
             }
             if l.copies > 64 || l.points > 64 {
                 return bad("there are too many copies or points");
             }
             if bake::material(&l.material).is_none() {
-                return bad(&format!(
-                    "there is no material '{}'. There are: {}",
-                    l.material,
-                    bake::MATERIALS.map(|m| m.0).join(", ")
-                ));
+                return bad(&format!("there is no material '{}'. There are: {}", l.material, bake::MATERIALS.map(|m| m.0).join(", ")));
             }
             shape::check(l).or_else(|e| bad(&e))?;
         }
@@ -660,33 +527,11 @@ impl Badge {
             if !m.layer.is_empty() && self.get(&m.layer).is_none() {
                 return bad(&format!("there is no layer '{}'", m.layer));
             }
-            let all = [
-                m.at,
-                m.long(),
-                m.far(),
-                m.x,
-                m.y,
-                m.turn,
-                m.size.unwrap_or(1.0),
-                m.before(),
-                m.power(),
-                m.again,
-            ];
-            if all.iter().any(|v| !v.is_finite() || v.abs() > 2000.0)
-                || m.at < 0.0
-                || m.at > 60.0
-                || !(0.01..=60.0).contains(&m.long())
-                || m.again < 0.0
-                || m.far() < 0.0
-                || m.size.is_some_and(|s| !(0.0..=10.0).contains(&s))
-            {
+            let all = [m.at, m.long(), m.far(), m.x, m.y, m.turn, m.size.unwrap_or(1.0), m.before(), m.power(), m.again];
+            if all.iter().any(|v| !v.is_finite() || v.abs() > 2000.0) || m.at < 0.0 || m.at > 60.0 || !(0.01..=60.0).contains(&m.long()) || m.again < 0.0 || m.far() < 0.0 || m.size.is_some_and(|s| !(0.0..=10.0).contains(&s)) {
                 return bad("it has a number that is out of range");
             }
-            if m.count() > 60
-                || m.count() < 1
-                || !(0.0..=1.0).contains(&m.before())
-                || !(0.0..=3.0).contains(&m.power())
-            {
+            if m.count() > 60 || m.count() < 1 || !(0.0..=1.0).contains(&m.before()) || !(0.0..=3.0).contains(&m.power()) {
                 return bad("count goes from 1 to 60, before from 0 to 1 and power from 0 to 3");
             }
         }
@@ -702,51 +547,7 @@ macro_rules! ready {
     ($($name:literal),* $(,)?) => { &[$(Ready { name: $name, source: include_str!(concat!("badge/ready/", $name, ".json")) }),*] };
 }
 /// Badges that come with the engine, the ranks from the lowest to the highest first.
-pub const READY: &[Ready] = ready!(
-    "rank-iron",
-    "rank-bronze",
-    "rank-silver",
-    "rank-gold",
-    "rank-emerald",
-    "rank-sapphire",
-    "rank-amethyst",
-    "rank-ruby",
-    "rank-diamond",
-    "rank-legend",
-    "medal",
-    "level-star",
-    "guardian",
-    "first-win",
-    "crowned",
-    "tally-1",
-    "tally-2",
-    "tally-3",
-    "tally-4",
-    "tally-5",
-    "tally-last",
-    "tally-head",
-    "orrery-1",
-    "orrery-2",
-    "orrery-3",
-    "orrery-4",
-    "orrery-5",
-    "orrery-last",
-    "orrery-head",
-    "ember-1",
-    "ember-2",
-    "ember-3",
-    "ember-4",
-    "ember-5",
-    "ember-last",
-    "ember-head",
-    "paper-1",
-    "paper-2",
-    "paper-3",
-    "paper-4",
-    "paper-5",
-    "paper-last",
-    "paper-head"
-);
+pub const READY: &[Ready] = ready!("rank-iron", "rank-bronze", "rank-silver", "rank-gold", "rank-emerald", "rank-sapphire", "rank-amethyst", "rank-ruby", "rank-diamond", "rank-legend", "medal", "level-star", "guardian", "first-win", "crowned", "tally-1", "tally-2", "tally-3", "tally-4", "tally-5", "tally-last", "tally-head", "orrery-1", "orrery-2", "orrery-3", "orrery-4", "orrery-5", "orrery-last", "orrery-head", "ember-1", "ember-2", "ember-3", "ember-4", "ember-5", "ember-last", "ember-head", "paper-1", "paper-2", "paper-3", "paper-4", "paper-5", "paper-last", "paper-head");
 
 impl Ready {
     pub fn badge(&self) -> Result<Badge, String> {
@@ -755,8 +556,7 @@ impl Ready {
 }
 
 pub fn read(v: &Value) -> Result<Badge, String> {
-    let b: Badge =
-        serde_json::from_value(v.clone()).map_err(|e| format!("the badge can't be read: {e}"))?;
+    let b: Badge = serde_json::from_value(v.clone()).map_err(|e| format!("the badge can't be read: {e}"))?;
     b.check()?;
     Ok(b)
 }
@@ -766,32 +566,18 @@ pub fn own(folder: &Path) -> Vec<String> {
 /// Every badge that a menu of this project can show: the ready ones in their order, then its own.
 pub fn names(folder: &Path) -> Vec<String> {
     let mine = own(folder);
-    READY
-        .iter()
-        .map(|r| r.name.to_string())
-        .chain(
-            mine.into_iter()
-                .filter(|n| !READY.iter().any(|r| r.name == n)),
-        )
-        .collect()
+    READY.iter().map(|r| r.name.to_string()).chain(mine.into_iter().filter(|n| !READY.iter().any(|r| r.name == n))).collect()
 }
 pub fn load(folder: &Path, name: &str) -> Result<Badge, String> {
     let file = folder.join(format!("{}.json", crate::assets::plain_name(name)?));
-    match (
-        std::fs::read_to_string(&file),
-        READY.iter().find(|r| r.name == name),
-    ) {
+    match (std::fs::read_to_string(&file), READY.iter().find(|r| r.name == name)) {
         (Ok(text), _) => {
-            let b: Badge =
-                serde_json::from_str(&text).map_err(|e| format!("badges/{name}.json: {e}"))?;
+            let b: Badge = serde_json::from_str(&text).map_err(|e| format!("badges/{name}.json: {e}"))?;
             b.check().map_err(|e| format!("badges/{name}.json: {e}"))?;
             Ok(b)
         }
         (_, Some(r)) => r.badge(),
-        _ => Err(format!(
-            "there is no badge '{name}'. There are: {}",
-            names(folder).join(", ")
-        )),
+        _ => Err(format!("there is no badge '{name}'. There are: {}", names(folder).join(", "))),
     }
 }
 pub fn save(folder: &Path, name: &str, b: &Badge) -> Result<(), String> {
@@ -815,27 +601,9 @@ pub fn change(old: &Badge, ops: &Value) -> Result<Badge, String> {
 fn step(b: &mut Badge, op: &Value) -> Result<(), String> {
     let find = |b: &Badge| {
         let id = op["id"].as_str().ok_or("'id' is needed")?;
-        b.layers.iter().position(|l| l.id == id).ok_or_else(|| {
-            format!(
-                "there is no layer '{id}'. There are: {}",
-                b.layers
-                    .iter()
-                    .map(|l| l.id.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        })
+        b.layers.iter().position(|l| l.id == id).ok_or_else(|| format!("there is no layer '{id}'. There are: {}", b.layers.iter().map(|l| l.id.as_str()).collect::<Vec<_>>().join(", ")))
     };
-    let number = |b: &Badge| {
-        op["index"]
-            .as_u64()
-            .map(|i| i as usize)
-            .filter(|i| *i < b.moves.len())
-            .ok_or(format!(
-                "'index' must be the place of a move, from 0 to {}",
-                b.moves.len().saturating_sub(1)
-            ))
-    };
+    let number = |b: &Badge| op["index"].as_u64().map(|i| i as usize).filter(|i| *i < b.moves.len()).ok_or(format!("'index' must be the place of a move, from 0 to {}", b.moves.len().saturating_sub(1)));
     match op["op"].as_str().unwrap_or("") {
         "about" => b.about = op["about"].as_str().unwrap_or("").into(),
         "add" => {
@@ -844,11 +612,7 @@ fn step(b: &mut Badge, op: &Value) -> Result<(), String> {
                 l.id = b.free_id(l.shape.rsplit(':').next().unwrap_or("layer"));
             }
             let place = match op["before"].as_str() {
-                Some(n) => b
-                    .layers
-                    .iter()
-                    .position(|l| l.id == n)
-                    .ok_or(format!("there is no layer '{n}'"))?,
+                Some(n) => b.layers.iter().position(|l| l.id == n).ok_or(format!("there is no layer '{n}'"))?,
                 None => b.layers.len(),
             };
             b.layers.insert(place, l);
@@ -858,10 +622,7 @@ fn step(b: &mut Badge, op: &Value) -> Result<(), String> {
             let old = b.layers[i].id.clone();
             b.layers[i] = super::patch(&b.layers[i], &op["set"], "set")?;
             let new = b.layers[i].id.clone();
-            b.moves
-                .iter_mut()
-                .filter(|m| m.layer == old)
-                .for_each(|m| m.layer = new.clone());
+            b.moves.iter_mut().filter(|m| m.layer == old).for_each(|m| m.layer = new.clone());
         }
         "update_all" => {
             // One change for every layer, such as another material for the whole badge.
@@ -870,18 +631,8 @@ fn step(b: &mut Badge, op: &Value) -> Result<(), String> {
             }
         }
         "recolor" => {
-            let (from, to) = (
-                op["from"]
-                    .as_str()
-                    .ok_or("'from' is needed: the name of a material")?,
-                op["to"]
-                    .as_str()
-                    .ok_or("'to' is needed: the name of a material")?,
-            );
-            b.layers
-                .iter_mut()
-                .filter(|l| l.material == from)
-                .for_each(|l| l.material = to.into());
+            let (from, to) = (op["from"].as_str().ok_or("'from' is needed: the name of a material")?, op["to"].as_str().ok_or("'to' is needed: the name of a material")?);
+            b.layers.iter_mut().filter(|l| l.material == from).for_each(|l| l.material = to.into());
         }
         "delete" => {
             let i = find(b)?;
@@ -890,16 +641,11 @@ fn step(b: &mut Badge, op: &Value) -> Result<(), String> {
         }
         "order" => {
             let i = find(b)?;
-            let to = op["to"]
-                .as_u64()
-                .ok_or("'to' must be the new place, counted from 0 at the back")?
-                as usize;
+            let to = op["to"].as_u64().ok_or("'to' must be the new place, counted from 0 at the back")? as usize;
             let l = b.layers.remove(i);
             b.layers.insert(to.min(b.layers.len()), l);
         }
-        "add_move" => b
-            .moves
-            .push(super::patch(&Move::default(), &op["move"], "move")?),
+        "add_move" => b.moves.push(super::patch(&Move::default(), &op["move"], "move")?),
         "update_move" => {
             let i = number(b)?;
             b.moves[i] = super::patch(&b.moves[i], &op["set"], "set")?;
@@ -908,19 +654,9 @@ fn step(b: &mut Badge, op: &Value) -> Result<(), String> {
             let i = number(b)?;
             b.moves.remove(i);
         }
-        "animate" => b.animate(
-            serde_json::from_value(op["style"].clone())
-                .map_err(|_| "'style' must be assemble, pop, grand or calm")?,
-        ),
-        "moves" => {
-            b.moves =
-                serde_json::from_value(op["moves"].clone()).map_err(|e| format!("'moves': {e}"))?
-        }
-        o => {
-            return Err(format!(
-                "'{o}' is no change. There are: about, add, update, update_all, recolor, delete, order, add_move, update_move, delete_move, moves, animate"
-            ));
-        }
+        "animate" => b.animate(serde_json::from_value(op["style"].clone()).map_err(|_| "'style' must be assemble, pop, grand or calm")?),
+        "moves" => b.moves = serde_json::from_value(op["moves"].clone()).map_err(|e| format!("'moves': {e}"))?,
+        o => return Err(format!("'{o}' is no change. There are: about, add, update, update_all, recolor, delete, order, add_move, update_move, delete_move, moves, animate")),
     }
     Ok(())
 }
@@ -934,47 +670,20 @@ mod tests {
         for r in READY {
             let b = r.badge().unwrap();
             b.check().unwrap_or_else(|e| panic!("{}: {e}", r.name));
-            assert!(
-                b.layers.len() > 2 && (1.0..6.0).contains(&b.length()),
-                "{} {}",
-                r.name,
-                b.length()
-            );
-            assert_eq!(
-                read(&super::super::tidy(json!(b))).unwrap().layers.len(),
-                b.layers.len()
-            );
+            assert!(b.layers.len() > 2 && (1.0..6.0).contains(&b.length()), "{} {}", r.name, b.length());
+            assert_eq!(read(&super::super::tidy(json!(b))).unwrap().layers.len(), b.layers.len());
         }
         let b = READY[3].badge().unwrap();
         let first = b.layers[0].id.clone();
         let n = change(&b, &json!([{ "op": "add", "layer": { "id": "mine", "shape": "star", "points": 6 } }, { "op": "update", "id": first, "set": { "id": "back", "w": 150 } }, { "op": "recolor", "from": "gold", "to": "ruby" }, { "op": "add_move", "move": { "layer": "mine", "do": "shine", "at": 2, "again": 4 } }])).unwrap();
-        assert!(
-            n.get("mine").is_some()
-                && n.get("back").unwrap().w == 150.0
-                && n.layers
-                    .iter()
-                    .all(|l| l.id == "mine" || l.material != "gold")
-        );
+        assert!(n.get("mine").is_some() && n.get("back").unwrap().w == 150.0 && n.layers.iter().all(|l| l.id == "mine" || l.material != "gold"));
         assert!(!n.busy(60.5 * 4.0) || n.moves.last().unwrap().part(6.1).is_some());
         for (s, _) in Style::ALL {
             let n = change(&b, &json!([{ "op": "animate", "style": s }])).unwrap();
             assert!(n.moves.len() > b.layers.len() && n.length() < 4.0);
         }
-        assert!(
-            change(
-                &b,
-                &json!([{ "op": "add", "layer": { "material": "cheese" } }])
-            )
-            .unwrap_err()
-            .contains("there is no material")
-        );
-        assert!(
-            change(
-                &b,
-                &json!([{ "op": "add_move", "move": { "layer": "nobody" } }])
-            )
-            .is_err()
-        );
+        assert!(change(&b, &json!([{ "op": "add", "layer": { "material": "cheese" } }])).unwrap_err().contains("there is no material"));
+        assert!(change(&b, &json!([{ "op": "add_move", "move": { "layer": "nobody" } }])).is_err());
         let gone = change(&n, &json!([{ "op": "delete", "id": "mine" }])).unwrap();
         assert_eq!(gone.moves.len(), b.moves.len());
     }
@@ -982,10 +691,7 @@ mod tests {
     #[test]
     fn moves_start_and_end_where_they_should() {
         for (e, _) in Ease::ALL {
-            assert!(
-                e.at(0.0).abs() < 0.01 && (e.at(1.0) - 1.0).abs() < 0.01,
-                "{e:?}"
-            );
+            assert!(e.at(0.0).abs() < 0.01 && (e.at(1.0) - 1.0).abs() < 0.01, "{e:?}");
         }
     }
 }

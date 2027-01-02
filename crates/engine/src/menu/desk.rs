@@ -65,17 +65,7 @@ pub struct Desk<T: Sheet = Screen> {
 impl<T: Sheet> Desk<T> {
     pub fn new(folder: PathBuf) -> Self {
         let none = Arc::new(T::default());
-        Self {
-            folder,
-            name: String::new(),
-            sheet: none.clone(),
-            saved: none,
-            fresh: false,
-            undo: vec![],
-            redo: vec![],
-            before: None,
-            revision: 0,
-        }
+        Self { folder, name: String::new(), sheet: none.clone(), saved: none, fresh: false, undo: vec![], redo: vec![], before: None, revision: 0 }
     }
     pub fn is_open(&self) -> bool {
         !self.name.is_empty()
@@ -115,10 +105,7 @@ impl<T: Sheet> Desk<T> {
         self.save()
     }
     pub fn close(&mut self) {
-        *self = Self {
-            revision: self.revision + 1,
-            ..Self::new(std::mem::take(&mut self.folder))
-        };
+        *self = Self { revision: self.revision + 1, ..Self::new(std::mem::take(&mut self.folder)) };
     }
 
     /// A change that belongs to one undo step together with the next ones, until `commit`.
@@ -152,27 +139,20 @@ impl<T: Sheet> Desk<T> {
     }
     pub fn undo(&mut self) -> bool {
         self.commit();
-        let Some(s) = self.undo.pop() else {
-            return false;
-        };
+        let Some(s) = self.undo.pop() else { return false };
         self.redo.push(std::mem::replace(&mut self.sheet, s));
         self.revision += 1;
         true
     }
     pub fn redo(&mut self) -> bool {
         self.commit();
-        let Some(s) = self.redo.pop() else {
-            return false;
-        };
+        let Some(s) = self.redo.pop() else { return false };
         self.undo.push(std::mem::replace(&mut self.sheet, s));
         self.revision += 1;
         true
     }
     pub fn can(&self) -> (bool, bool) {
-        (
-            !self.undo.is_empty() || self.before.is_some(),
-            !self.redo.is_empty(),
-        )
+        (!self.undo.is_empty() || self.before.is_some(), !self.redo.is_empty())
     }
 }
 

@@ -7,8 +7,8 @@
 
 use crate::app::Wake;
 use serde_json::{Value, json};
-use std::fs::File;
 use std::hash::{BuildHasher, Hasher, RandomState};
+use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -46,28 +46,16 @@ pub fn claim(root: &Path, wanted: Option<&str>) -> Result<(String, File), String
             }
             std::thread::sleep(Duration::from_millis(100));
         }
-        return Err(format!(
-            "a test called '{name}' is already running in this project"
-        ));
+        return Err(format!("a test called '{name}' is already running in this project"));
     }
     (1..100)
-        .map(|i| {
-            if i == 1 {
-                MAIN.to_string()
-            } else {
-                format!("{MAIN}-{i}")
-            }
-        })
+        .map(|i| if i == 1 { MAIN.to_string() } else { format!("{MAIN}-{i}") })
         .find_map(|n| take(&n).map(|l| (n, l)))
         .ok_or("too many engines are running in this project".into())
 }
 
 fn control(root: &Path, name: &str) -> PathBuf {
-    root.join(".railshot").join(if name == MAIN {
-        "control.json".into()
-    } else {
-        format!("control-{name}.json")
-    })
+    root.join(".railshot").join(if name == MAIN { "control.json".into() } else { format!("control-{name}.json") })
 }
 
 /// Removes the file with the address when the engine closes.
@@ -90,27 +78,13 @@ impl Drop for Link {
 }
 
 /// `owner` says which AI tool started it.
-pub fn listen(
-    root: &Path,
-    name: &str,
-    owner: Option<&str>,
-    proxy: EventLoopProxy<Wake>,
-) -> Result<Link, String> {
+pub fn listen(root: &Path, name: &str, owner: Option<&str>, proxy: EventLoopProxy<Wake>) -> Result<Link, String> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();
     // Every RandomState starts from the operating system's random numbers.
-    let token: String = (0..4)
-        .map(|_| format!("{:016x}", RandomState::new().build_hasher().finish()))
-        .collect();
-    let link = Link {
-        file: control(root, name),
-        port,
-        token: token.clone(),
-    };
-    crate::runs::write(
-        &link.file,
-        &json!({ "port": port, "token": token, "pid": std::process::id(), "test": name, "owner": owner }),
-    )?;
+    let token: String = (0..4).map(|_| format!("{:016x}", RandomState::new().build_hasher().finish())).collect();
+    let link = Link { file: control(root, name), port, token: token.clone() };
+    crate::runs::write(&link.file, &json!({ "port": port, "token": token, "pid": std::process::id(), "test": name, "owner": owner }))?;
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
             let (token, proxy) = (token.clone(), proxy.clone());
@@ -139,19 +113,9 @@ fn serve(stream: TcpStream, token: &str, proxy: &EventLoopProxy<Wake>) -> std::i
         let (reply, answer) = mpsc::channel();
         let command = request["command"].as_str().unwrap_or("").to_string();
         let slow = command == "benchmark";
-        let sent = proxy.send_event(Wake::Request(Request {
-            command,
-            args: request["args"].clone(),
-            reply,
-        }));
+        let sent = proxy.send_event(Wake::Request(Request { command, args: request["args"].clone(), reply }));
         let result = match sent {
-            Ok(()) => answer
-                .recv_timeout(if slow {
-                    LONGEST_MEASUREMENT
-                } else {
-                    Duration::from_secs(180)
-                })
-                .unwrap_or(Err("the engine stopped or took too long".into())),
+            Ok(()) => answer.recv_timeout(if slow { LONGEST_MEASUREMENT } else { Duration::from_secs(180) }).unwrap_or(Err("the engine stopped or took too long".into())),
             Err(_) => Err("the engine is closing".into()),
         };
         let text = match result {

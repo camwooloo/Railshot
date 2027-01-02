@@ -3,18 +3,15 @@
 //! It knows nothing about players or rules. Those are in `player.rs` and in scripts.
 
 use crate::assets::Library;
-use crate::controls::Buttons;
 use crate::limp::Limp;
+use crate::controls::Buttons;
 use crate::mesh::Mesh;
-use crate::rig::{Face, Figure, Going, Motion, Rig};
 use crate::save::{Session, Store, Way, Wish};
+use crate::rig::{Face, Figure, Going, Motion, Rig};
 use crate::scene::{Material, Object, Scene, Shape};
 use glam::{EulerRot, Mat4, Quat, Vec2, Vec3};
 use rapier3d::parry::utils::Array2;
-use rapier3d::prelude::{
-    ColliderBuilder, ColliderHandle, FeatureId, HeightFieldFlags, PhysicsWorld, Pose, QueryFilter,
-    Ray, RigidBodyBuilder, RigidBodyHandle, SharedShape, Vector,
-};
+use rapier3d::prelude::{HeightFieldFlags, ColliderBuilder, ColliderHandle, FeatureId, PhysicsWorld, Pose, QueryFilter, Ray, RigidBodyBuilder, RigidBodyHandle, SharedShape, Vector};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -157,13 +154,7 @@ pub enum How {
 
 impl Sound {
     pub fn once(name: impl Into<String>, volume: f32, at: Vec3) -> Self {
-        Self {
-            name: name.into(),
-            volume,
-            pitch: 1.0,
-            at: Some(at),
-            how: How::Once,
-        }
+        Self { name: name.into(), volume, pitch: 1.0, at: Some(at), how: How::Once }
     }
 }
 
@@ -175,9 +166,7 @@ fn surface(m: Material) -> &'static str {
         Walnut => "wood",
         Grass => "grass",
         Polymer | Plain | Glowing => "soft",
-        Stone | Flagstone | EmberBasalt | Ceramic | Plaster | Cobblestone | Bricks | RoofTiles => {
-            "stone"
-        }
+        Stone | Flagstone | EmberBasalt | Ceramic | Plaster | Cobblestone | Bricks | RoofTiles => "stone",
     }
 }
 
@@ -216,13 +205,7 @@ pub fn ambience(s: &Scene) -> Option<(String, f32)> {
 pub fn music(s: &Scene) -> Sound {
     let name = s.sound.music.trim();
     let name = if name == "none" { "" } else { name };
-    Sound {
-        name: name.into(),
-        volume: s.sound.music_volume,
-        pitch: 1.0,
-        at: None,
-        how: How::Music(1.5),
-    }
+    Sound { name: name.into(), volume: s.sound.music_volume, pitch: 1.0, at: None, how: How::Music(1.5) }
 }
 
 /// The triangles of models in every size they are used in, so that copies share them.
@@ -232,13 +215,8 @@ fn collider(o: &Object, library: &Library, bumps: &mut Bumps) -> Option<Collider
     let s = o.scale();
     let h = s * 0.5;
     let hull = |shape| {
-        let points: Vec<Vector> = Mesh::of(shape)
-            .vertices
-            .iter()
-            .map(|v| Vec3::from(v.pos) * s)
-            .collect();
-        ColliderBuilder::convex_hull(&points)
-            .unwrap_or_else(|| ColliderBuilder::cuboid(h.x, h.y, h.z))
+        let points: Vec<Vector> = Mesh::of(shape).vertices.iter().map(|v| Vec3::from(v.pos) * s).collect();
+        ColliderBuilder::convex_hull(&points).unwrap_or_else(|| ColliderBuilder::cuboid(h.x, h.y, h.z))
     };
     let round = |a: f32, b: f32| (a - b).abs() < 0.02 * a.max(b);
     Some(match o.shape {
@@ -252,55 +230,23 @@ fn collider(o: &Object, library: &Library, bumps: &mut Bumps) -> Option<Collider
             if model.rig.as_ref().is_some_and(|r| r.has_skin()) {
                 // Files show characters with their arms spread out, which nobody should bump into.
                 let r = h.x.min(h.z).max(h.y * 0.25).min(h.y);
-                if h.z > h.y * 1.2 {
-                    ColliderBuilder::cuboid(h.x, h.y, h.z)
-                } else {
-                    ColliderBuilder::capsule_y(h.y - r, r)
-                }
+                if h.z > h.y * 1.2 { ColliderBuilder::cuboid(h.x, h.y, h.z) } else { ColliderBuilder::capsule_y(h.y - r, r) }
             } else if o.dynamic {
                 ColliderBuilder::cuboid(h.x, h.y, h.z)
             } else {
                 // Sorting the triangles takes long, so it is done once for each model.
-                let plain = model
-                    .mesh
-                    .bumps
-                    .get_or_init(|| {
-                        let points = model
-                            .mesh
-                            .vertices
-                            .iter()
-                            .map(|v| Vec3::from(v.pos))
-                            .collect();
-                        let hard = |t: &&[u32]| {
-                            !crate::kit::is_leaf(model.mesh.vertices[t[0] as usize].part)
-                        };
-                        let triangles: Vec<_> = model
-                            .mesh
-                            .indices
-                            .chunks_exact(3)
-                            .filter(hard)
-                            .map(|t| [t[0], t[1], t[2]])
-                            .collect();
-                        if triangles.is_empty() {
-                            return None;
-                        }
-                        Some(
-                            SharedShape::trimesh(points, triangles)
-                                .unwrap_or_else(|_| SharedShape::cuboid(0.5, 0.5, 0.5)),
-                        )
-                    })
-                    .as_ref()?;
-                ColliderBuilder::new(
-                    bumps
-                        .entry((number, s.to_array().map(f32::to_bits)))
-                        .or_insert_with(|| {
-                            plain.as_trimesh().map_or_else(
-                                || SharedShape::cuboid(h.x, h.y, h.z),
-                                |t| SharedShape::new(t.clone().scaled(s)),
-                            )
-                        })
-                        .clone(),
-                )
+                let plain = model.mesh.bumps.get_or_init(|| {
+                    let points = model.mesh.vertices.iter().map(|v| Vec3::from(v.pos)).collect();
+                    let hard = |t: &&[u32]| !crate::kit::is_leaf(model.mesh.vertices[t[0] as usize].part);
+                    let triangles: Vec<_> = model.mesh.indices.chunks_exact(3).filter(hard).map(|t| [t[0], t[1], t[2]]).collect();
+                    if triangles.is_empty() {
+                        return None;
+                    }
+                    Some(SharedShape::trimesh(points, triangles).unwrap_or_else(|_| SharedShape::cuboid(0.5, 0.5, 0.5)))
+                }).as_ref()?;
+                ColliderBuilder::new(bumps.entry((number, s.to_array().map(f32::to_bits))).or_insert_with(|| {
+                    plain.as_trimesh().map_or_else(|| SharedShape::cuboid(h.x, h.y, h.z), |t| SharedShape::new(t.clone().scaled(s)))
+                }).clone())
             }
         }
         other => hull(other),
@@ -411,22 +357,8 @@ impl World {
     fn make(&mut self, i: usize) -> Thing {
         let o = &self.scene.objects[i];
         let at = (o.pos(), o.quat());
-        let mut t = Thing {
-            old: at,
-            new: at,
-            ..Default::default()
-        };
-        t.mover = self
-            .library
-            .rig(o)
-            .filter(|r| !r.clips.is_empty())
-            .map(|r| {
-                Box::new(Mover {
-                    rig: r.clone(),
-                    motion: Motion::default(),
-                    pace: 0.0,
-                })
-            });
+        let mut t = Thing { old: at, new: at, ..Default::default() };
+        t.mover = self.library.rig(o).filter(|r| !r.clips.is_empty()).map(|r| Box::new(Mover { rig: r.clone(), motion: Motion::default(), pace: 0.0 }));
         // The object that shows the player follows them, and must not block them.
         if o.asleep || !o.solid || self.scene.player.body == Some(o.id) {
             return t;
@@ -435,23 +367,15 @@ impl World {
         if self.bumps.len() > 5000 {
             self.bumps.clear();
         }
-        let Some(c) = collider(o, &self.library, &mut self.bumps) else {
-            return t;
-        };
+        let Some(c) = collider(o, &self.library, &mut self.bumps) else { return t };
         let c = c.user_data(o.id as u128);
         let pose = Pose::from_parts(at.0, at.1);
         if o.dynamic {
             let c = c.density(350.0).friction(0.7).restitution(0.1);
-            let (body, collider) = self.physics.insert(
-                RigidBodyBuilder::dynamic().pose(pose).angular_damping(0.4),
-                c,
-            );
+            let (body, collider) = self.physics.insert(RigidBodyBuilder::dynamic().pose(pose).angular_damping(0.4), c);
             (t.body, t.collider) = (Some(body), Some(collider));
         } else {
-            t.collider = Some(
-                self.physics
-                    .insert_collider(c.position(pose).friction(0.8), None),
-            );
+            t.collider = Some(self.physics.insert_collider(c.position(pose).friction(0.8), None));
         }
         t
     }
@@ -482,18 +406,7 @@ impl World {
             let n = l.across();
             let mut due: Vec<usize> = match &self.shaped {
                 // A tile also holds the first points of the next ones.
-                Some(old) if same => l
-                    .changed(old)
-                    .flat_map(|i| {
-                        [
-                            Some(i),
-                            (i % n > 0).then(|| i - 1),
-                            i.checked_sub(n),
-                            (i % n > 0).then(|| i.checked_sub(n + 1)).flatten(),
-                        ]
-                    })
-                    .flatten()
-                    .collect(),
+                Some(old) if same => l.changed(old).flat_map(|i| [Some(i), (i % n > 0).then(|| i - 1), i.checked_sub(n), (i % n > 0).then(|| i.checked_sub(n + 1)).flatten()]).flatten().collect(),
                 _ => (0..n * n).collect(),
             };
             due.sort_unstable();
@@ -506,23 +419,13 @@ impl World {
                 }
                 let (x, z) = (i % n, i / n);
                 let at = |r: usize, c: usize| l.point((x * t + c) as i64, (z * t + r) as i64);
-                let c = ColliderBuilder::heightfield_with_flags(
-                    Array2::from_fn(t + 1, t + 1, at),
-                    Vec3::new(wide, 1.0, wide),
-                    HeightFieldFlags::FIX_INTERNAL_EDGES,
-                );
+                let c = ColliderBuilder::heightfield_with_flags(Array2::from_fn(t + 1, t + 1, at), Vec3::new(wide, 1.0, wide), HeightFieldFlags::FIX_INTERNAL_EDGES);
                 let middle = l.corner() + Vec2::new(x as f32 + 0.5, z as f32 + 0.5) * wide;
                 let pose = Pose::from_parts(Vec3::new(middle.x, 0.0, middle.y), Quat::IDENTITY);
-                self.ground[i] = Some(
-                    self.physics
-                        .insert_collider(c.position(pose).friction(0.9).user_data(LAND), None),
-                );
+                self.ground[i] = Some(self.physics.insert_collider(c.position(pose).friction(0.9).user_data(LAND), None));
                 // Ways over this tile are looked for afresh.
                 let (half, tall) = (wide * 0.5, 1e5);
-                self.nav.change(Some((
-                    Vec3::new(middle.x - half, -tall, middle.y - half),
-                    Vec3::new(middle.x + half, tall, middle.y + half),
-                )));
+                self.nav.change(Some((Vec3::new(middle.x - half, -tall, middle.y - half), Vec3::new(middle.x + half, tall, middle.y + half))));
             }
         }
         self.shaped = new;
@@ -540,34 +443,19 @@ impl World {
         let jumped = focus.distance(self.focus) > reach * 0.2;
         self.focus = focus;
         let body = self.scene.player.body;
-        let some = if jumped {
-            count
-        } else {
-            (count / 50).clamp(64, 4000).min(count)
-        };
+        let some = if jumped { count } else { (count / 50).clamp(64, 4000).min(count) };
         for _ in 0..some {
-            self.next_look = if self.next_look + 1 >= count {
-                0
-            } else {
-                self.next_look + 1
-            };
+            self.next_look = if self.next_look + 1 >= count { 0 } else { self.next_look + 1 };
             let o = &self.scene.objects[self.next_look];
-            if body != Some(o.id)
-                && o.asleep != far_off(o, self.things[self.next_look].new.0, focus, reach, o.asleep)
-            {
+            if body != Some(o.id) && o.asleep != far_off(o, self.things[self.next_look].new.0, focus, reach, o.asleep) {
                 self.due.push(o.id);
             }
         }
         // All at once after every round, because the picture has to be put together again each time.
-        if self.due.is_empty() || !jumped && self.next_look >= some && self.due.len() < WAKE_AT_ONCE
-        {
+        if self.due.is_empty() || !jumped && self.next_look >= some && self.due.len() < WAKE_AT_ONCE {
             return;
         }
-        let due = if jumped {
-            std::mem::take(&mut self.due)
-        } else {
-            self.due.drain(..self.due.len().min(WAKE_AT_ONCE)).collect()
-        };
+        let due = if jumped { std::mem::take(&mut self.due) } else { self.due.drain(..self.due.len().min(WAKE_AT_ONCE)).collect() };
         for id in due {
             let Some(i) = self.at(id) else { continue };
             let o = &self.scene.objects[i];
@@ -577,15 +465,8 @@ impl World {
                 self.scene.objects[i].asleep = sleep;
                 self.remake(id);
                 if sleep {
-                    self.show
-                        .playing
-                        .retain(|p| !p.of_object || p.start.on != Some(id) || !p.effect.endless);
-                } else if self.scene.objects[i]
-                    .effect
-                    .as_deref()
-                    .and_then(|n| self.show.store.find(n).ok())
-                    .is_some_and(|e| e.endless)
-                {
+                    self.show.playing.retain(|p| !p.of_object || p.start.on != Some(id) || !p.effect.endless);
+                } else if self.scene.objects[i].effect.as_deref().and_then(|n| self.show.store.find(n).ok()).is_some_and(|e| e.endless) {
                     let _ = self.show_effect(id, true);
                 }
             }
@@ -594,10 +475,7 @@ impl World {
 
     /// How many objects are here now, and how many there are.
     pub fn awake(&self) -> (usize, usize) {
-        (
-            self.scene.objects.iter().filter(|o| !o.asleep).count(),
-            self.scene.objects.len(),
-        )
+        (self.scene.objects.iter().filter(|o| !o.asleep).count(), self.scene.objects.len())
     }
 
     /// Put a new object into the running game.
@@ -634,11 +512,7 @@ impl World {
         things.get(*index.get(&id)?).map(|t| t.new)
     }
     fn place_for(&self, id: u32) -> Option<(Vec3, Quat)> {
-        if id == crate::vfx::show::PLAYER {
-            Some(self.player_at)
-        } else {
-            Self::place_of(&self.things, &self.index, id)
-        }
+        if id == crate::vfx::show::PLAYER { Some(self.player_at) } else { Self::place_of(&self.things, &self.index, id) }
     }
 
     /// Play what the object's `effect` says.
@@ -646,16 +520,10 @@ impl World {
         let Some(i) = self.at(id) else { return Ok(()) };
         // Too far away: it begins when somebody comes near.
         if self.scene.objects[i].asleep {
-            return self.scene.objects[i]
-                .effect
-                .as_deref()
-                .filter(|n| !n.is_empty())
-                .map_or(Ok(()), |n| self.show.store.find(n).map(|_| ()));
+            return self.scene.objects[i].effect.as_deref().filter(|n| !n.is_empty()).map_or(Ok(()), |n| self.show.store.find(n).map(|_| ()));
         }
         let at = self.things[i].new;
-        let e = self
-            .show
-            .of_object(&self.scene.objects[i], |_| Some(at), already)?;
+        let e = self.show.of_object(&self.scene.objects[i], |_| Some(at), already)?;
         if let Some(e) = e.filter(|_| !already) {
             self.hear_effect(&e, self.things[i].new.0, 1.0);
         }
@@ -664,16 +532,8 @@ impl World {
 
     /// The effects of all objects, as the game begins. Gives back what is wrong.
     pub fn show_effects(&mut self) -> Vec<String> {
-        let ids: Vec<u32> = self
-            .scene
-            .objects
-            .iter()
-            .filter(|o| o.effect.is_some())
-            .map(|o| o.id)
-            .collect();
-        ids.into_iter()
-            .filter_map(|id| self.show_effect(id, true).err())
-            .collect()
+        let ids: Vec<u32> = self.scene.objects.iter().filter(|o| o.effect.is_some()).map(|o| o.id).collect();
+        ids.into_iter().filter_map(|id| self.show_effect(id, true).err()).collect()
     }
 
     /// The effects of all objects as they are some time into a game: those that go on do, and the others are over.
@@ -681,9 +541,7 @@ impl World {
         self.show.playing.retain(|p| !p.of_object);
         let _ = self.show_effects();
         let time = self.time;
-        self.show
-            .playing
-            .retain(|p| !p.of_object || p.effect.endless || time < p.effect.whole());
+        self.show.playing.retain(|p| !p.of_object || p.effect.endless || time < p.effect.whole());
     }
 
     /// Start an effect for a script.
@@ -695,11 +553,7 @@ impl World {
         self.show = show;
         let (id, e) = started?;
         if !quiet {
-            let at = self
-                .show
-                .playing
-                .last()
-                .map_or(Vec3::ZERO, |p| p.position());
+            let at = self.show.playing.last().map_or(Vec3::ZERO, |p| p.position());
             self.hear_effect(&e, at, size);
         }
         Ok(id)
@@ -709,10 +563,7 @@ impl World {
         if !e.sound.is_empty() {
             // Large ones sound deeper.
             let pitch = size.max(0.05).powf(-0.25).clamp(0.6, 1.6);
-            self.play(Sound {
-                pitch,
-                ..Sound::once(e.sound.clone(), e.sound_volume, at)
-            });
+            self.play(Sound { pitch, ..Sound::once(e.sound.clone(), e.sound_volume, at) });
         }
         if e.shake > 0.0 {
             self.shakes.push((at, e.shake * size.clamp(0.2, 3.0)));
@@ -724,16 +575,10 @@ impl World {
             return;
         }
         let mut show = std::mem::take(&mut self.show);
-        show.step(
-            STEP,
-            |id| self.place_for(id),
-            |from, skip| {
-                let hit = self.ray(from + Vec3::Y * 0.1, Vec3::NEG_Y, 200.0, |who| {
-                    who == PLAYER || skip.is_some_and(|s| who == s as u128)
-                });
-                hit.map_or(from.y - 200.0, |h| h.position.y)
-            },
-        );
+        show.step(STEP, |id| self.place_for(id), |from, skip| {
+            let hit = self.ray(from + Vec3::Y * 0.1, Vec3::NEG_Y, 200.0, |who| who == PLAYER || skip.is_some_and(|s| who == s as u128));
+            hit.map_or(from.y - 200.0, |h| h.position.y)
+        });
         self.show = show;
     }
 
@@ -752,9 +597,7 @@ impl World {
     /// Everything that is still to be made or moved counts from this moment on.
     pub fn set_time(&mut self, time: f32) {
         self.time = time;
-        self.things
-            .iter_mut()
-            .for_each(|t| t.quiet_until = time + 0.4);
+        self.things.iter_mut().for_each(|t| t.quiet_until = time + 0.4);
     }
     pub fn is_doomed(&self, id: u32) -> bool {
         self.doomed.contains(&id)
@@ -771,9 +614,7 @@ impl World {
             let space = self.space_of(*id);
             self.nav.change(space);
             self.nav.gone(*id);
-            let Some(i) = self.index.remove(id) else {
-                continue;
-            };
+            let Some(i) = self.index.remove(id) else { continue };
             self.show.leave(*id);
             let t = self.things.swap_remove(i);
             self.scene.objects.swap_remove(i);
@@ -838,8 +679,7 @@ impl World {
             self.stand_up(i);
         }
         if self.things[i].new != (pos, rot) {
-            self.nav
-                .stir(id, self.time, || space(&self.physics, &self.things[i]));
+            self.nav.stir(id, self.time, || space(&self.physics, &self.things[i]));
         }
         let t = &mut self.things[i];
         t.new = (pos, rot);
@@ -855,8 +695,7 @@ impl World {
         } else if let Some(c) = t.collider.and_then(|c| self.physics.colliders.get_mut(c)) {
             c.set_position(pose);
         }
-        self.nav
-            .follow(id, || space(&self.physics, &self.things[i]));
+        self.nav.follow(id, || space(&self.physics, &self.things[i]));
         let o = &mut self.scene.objects[i];
         o.position = pos.to_array();
         let (y, x, z) = rot.to_euler(EulerRot::YXZ);
@@ -871,33 +710,11 @@ impl World {
             l.push(&mut self.physics, push);
             return Ok(());
         }
-        let none = || {
-            format!(
-                "'{}' can't fall: only 3D characters with arms and legs can, and their bones need names that say what they are",
-                o.name
-            )
-        };
+        let none = || format!("'{}' can't fall: only 3D characters with arms and legs can, and their bones need names that say what they are", o.name);
         let m = t.mover.as_deref_mut().ok_or_else(none)?;
-        let way = |p: (Vec3, Quat)| {
-            Mat4::from_scale_rotation_translation(
-                Vec3::splat(o.scale().y / m.rig.height.max(0.01)),
-                p.1,
-                p.0,
-            )
-        };
-        let (before, now) = (
-            m.motion.standing(&m.rig, 0.0),
-            m.motion.standing(&m.rig, 1.0),
-        );
-        let limp = Limp::new(
-            &mut self.physics,
-            &m.rig,
-            (&before, way(t.old)),
-            (&now, way(t.new)),
-            push,
-            id,
-        )
-        .ok_or_else(none)?;
+        let way = |p: (Vec3, Quat)| Mat4::from_scale_rotation_translation(Vec3::splat(o.scale().y / m.rig.height.max(0.01)), p.1, p.0);
+        let (before, now) = (m.motion.standing(&m.rig, 0.0), m.motion.standing(&m.rig, 1.0));
+        let limp = Limp::new(&mut self.physics, &m.rig, (&before, way(t.old)), (&now, way(t.new)), push, id).ok_or_else(none)?;
         m.motion.lie(now);
         // Where they stood there is room again.
         let stood = space(&self.physics, t);
@@ -916,9 +733,7 @@ impl World {
     }
     /// Give the bones back to the animations, and the solid shape to the object.
     fn stand_up(&mut self, i: usize) {
-        let Some(l) = self.things[i].limp.take() else {
-            return;
-        };
+        let Some(l) = self.things[i].limp.take() else { return };
         l.remove(&mut self.physics);
         let old = std::mem::take(&mut self.things[i]);
         let mut new = self.make(i);
@@ -936,21 +751,11 @@ impl World {
         let rig = self.things[i].mover.as_ref()?.rig.clone();
         let (hips, _) = l.hips(&self.physics);
         let tall = self.scene.objects[i].size[1];
-        let ground = self
-            .ray(hips + Vec3::Y * 0.3 * tall, Vec3::NEG_Y, tall * 1.5, |d| {
-                d == id as u128 || d == PLAYER
-            })
-            .map_or(hips.y, |h| h.position.y);
-        let (at, turn) = (
-            hips.with_y(ground + tall * 0.5),
-            Quat::from_rotation_y(l.ahead(&self.physics, &rig)),
-        );
+        let ground = self.ray(hips + Vec3::Y * 0.3 * tall, Vec3::NEG_Y, tall * 1.5, |d| d == id as u128 || d == PLAYER).map_or(hips.y, |h| h.position.y);
+        let (at, turn) = (hips.with_y(ground + tall * 0.5), Quat::from_rotation_y(l.ahead(&self.physics, &rig)));
         let pose = l.pose(&self.physics, &rig, at, turn);
         self.stand_up(i);
-        let takes = self.things[i]
-            .mover
-            .as_mut()
-            .map(|m| m.motion.rise(&rig, pose));
+        let takes = self.things[i].mover.as_mut().map(|m| m.motion.rise(&rig, pose));
         self.set_pose(id, at, turn, true);
         takes
     }
@@ -961,11 +766,7 @@ impl World {
         let old = &self.scene.objects[i];
         let physical = |o: &Object| (o.shape, o.model.clone(), o.size, o.solid, o.dynamic);
         let other = physical(old) != physical(&new);
-        self.scene.objects[i] = Object {
-            position: old.position,
-            rotation: old.rotation,
-            ..new
-        };
+        self.scene.objects[i] = Object { position: old.position, rotation: old.rotation, ..new };
         self.changed = true;
         if other {
             self.remake(id);
@@ -982,9 +783,7 @@ impl World {
         }
         let Some(i) = self.at(id) else { return };
         let t = &mut self.things[i];
-        if let (Some((v, turn)), Some(b)) =
-            (s.speed, t.body.and_then(|b| self.physics.bodies.get_mut(b)))
-        {
+        if let (Some((v, turn)), Some(b)) = (s.speed, t.body.and_then(|b| self.physics.bodies.get_mut(b))) {
             let (v, turn) = (Vec3::from(v), Vec3::from(turn));
             if v.is_finite() && turn.is_finite() {
                 b.set_linvel(v, true);
@@ -999,18 +798,9 @@ impl World {
             // Where they lay was the middle of the body, and they fall from standing there.
             let (at, turn) = self.things[i].new;
             let tall = self.scene.objects[i].size[1];
-            let ground = self
-                .ray(at + Vec3::Y * 0.3 * tall, Vec3::NEG_Y, tall * 1.5, |d| {
-                    d == id as u128 || d == PLAYER
-                })
-                .map_or(at.y, |h| h.position.y);
+            let ground = self.ray(at + Vec3::Y * 0.3 * tall, Vec3::NEG_Y, tall * 1.5, |d| d == id as u128 || d == PLAYER).map_or(at.y, |h| h.position.y);
             let ahead = (turn * Vec3::Z).with_y(0.0).normalize_or(Vec3::Z);
-            self.set_pose(
-                id,
-                at.with_y(ground + tall * 0.5),
-                Quat::from_rotation_y(ahead.x.atan2(ahead.z)),
-                true,
-            );
+            self.set_pose(id, at.with_y(ground + tall * 0.5), Quat::from_rotation_y(ahead.x.atan2(ahead.z)), true);
             let _ = self.fall(id, Vec3::ZERO);
         }
     }
@@ -1028,19 +818,9 @@ impl World {
     }
 
     /// Throw some sparks from a place in all directions.
-    pub fn burst(
-        &mut self,
-        at: Vec3,
-        count: usize,
-        speed: f32,
-        size: f32,
-        color: crate::scene::Rgb,
-    ) {
+    pub fn burst(&mut self, at: Vec3, count: usize, speed: f32, size: f32, color: crate::scene::Rgb) {
         let mut chance = || {
-            self.luck = self
-                .luck
-                .wrapping_mul(1_664_525)
-                .wrapping_add(1_013_904_223);
+            self.luck = self.luck.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             (self.luck >> 8) as f32 / (1u32 << 24) as f32
         };
         for _ in 0..count.min(MAX_SPARKS.saturating_sub(self.sparks.len())) {
@@ -1048,15 +828,7 @@ impl World {
             let way = Vec3::new(turn.sin(), up, turn.cos()).normalize_or(Vec3::Y);
             let life = 0.35 + chance() * 0.5;
             let fast = speed * (0.4 + 0.6 * chance());
-            self.sparks.push(Spark {
-                old: at,
-                at,
-                speed: way * fast + Vec3::Y * speed * 0.4,
-                size: size * (0.6 + 0.8 * chance()),
-                color,
-                left: life,
-                life,
-            });
+            self.sparks.push(Spark { old: at, at, speed: way * fast + Vec3::Y * speed * 0.4, size: size * (0.6 + 0.8 * chance()), color, left: life, life });
         }
     }
 
@@ -1099,9 +871,7 @@ impl World {
                 self.moving |= !rests;
                 continue;
             }
-            let Some(b) = t.body.and_then(|b| self.physics.bodies.get(b)) else {
-                continue;
-            };
+            let Some(b) = t.body.and_then(|b| self.physics.bodies.get(b)) else { continue };
             if b.is_sleeping() {
                 t.speed = Vec3::ZERO;
                 continue;
@@ -1116,8 +886,7 @@ impl World {
             t.new = (b.translation(), *b.rotation());
             t.away = true;
             o.position = t.new.0.to_array();
-            let moves = t.new.0.distance_squared(t.old.0) > 1e-10
-                || t.new.1.dot(t.old.1).abs() < 0.999_999_9;
+            let moves = t.new.0.distance_squared(t.old.0) > 1e-10 || t.new.1.dot(t.old.1).abs() < 0.999_999_9;
             self.moving |= moves;
             if moves {
                 self.nav.stir(o.id, now, || space(&self.physics, t));
@@ -1128,15 +897,8 @@ impl World {
             let Some(o) = self.object(id) else { continue };
             // Big things sound deeper.
             let pitch = (0.6 / o.scale().max_element()).powf(0.35).clamp(0.55, 1.7);
-            let name = if self.has_fallen(id) {
-                "hit/soft".into()
-            } else {
-                format!("hit/{}", self.sounds_like(o, None))
-            };
-            self.play(Sound {
-                pitch,
-                ..Sound::once(name, (bump / 7.0).clamp(0.08, 1.0), at)
-            });
+            let name = if self.has_fallen(id) { "hit/soft".into() } else { format!("hit/{}", self.sounds_like(o, None)) };
+            self.play(Sound { pitch, ..Sound::once(name, (bump / 7.0).clamp(0.08, 1.0), at) });
         }
         self.step_effects();
     }
@@ -1144,83 +906,30 @@ impl World {
     /// Let everything with bones go on. `player` is how fast the player goes, and whether they stand on something.
     /// `stand` is where the figure of the player is, and `eye` about where somebody looks from.
     pub fn animate(&mut self, player: (Vec3, bool), stand: (Vec3, Quat), eye: Vec3) {
-        let (body, feet) = (
-            self.scene.player.body.filter(|_| !self.acting),
-            self.scene.feet,
-        );
+        let (body, feet) = (self.scene.player.body.filter(|_| !self.acting), self.scene.feet);
         let physics = &self.physics;
         for (t, o) in self.things.iter_mut().zip(&self.scene.objects) {
-            let Some(m) = t.mover.as_deref_mut().filter(|_| o.visible && !o.asleep) else {
-                continue;
-            };
-            let by = if body == Some(o.id) {
-                player.0
-            } else {
-                (t.new.0 - t.old.0) / STEP
-            };
+            let Some(m) = t.mover.as_deref_mut().filter(|_| o.visible && !o.asleep) else { continue };
+            let by = if body == Some(o.id) { player.0 } else { (t.new.0 - t.old.0) / STEP };
             let speed = Vec3::new(by.x, 0.0, by.z).length();
             m.pace += (speed - m.pace) * 0.12;
             let air = (body == Some(o.id) && !player.1).then_some(by.y);
-            let going = Going {
-                speed: m.pace,
-                air,
-                scale: o.scale().y / m.rig.height.max(0.01),
-                at: t.new.0,
-                turn: t.new.1,
-                seed: o.id,
-            };
-            let going = if Some(o.id) == body && t.limp.is_none() {
-                Going {
-                    at: stand.0,
-                    turn: stand.1,
-                    ..going
-                }
-            } else {
-                going
-            };
+            let going = Going { speed: m.pace, air, scale: o.scale().y / m.rig.height.max(0.01), at: t.new.0, turn: t.new.1, seed: o.id };
+            let going = if Some(o.id) == body && t.limp.is_none() { Going { at: stand.0, turn: stand.1, ..going } } else { going };
             let id = o.id as u128;
             let below = |from: Vec3, far: f32| {
-                let test = |_: ColliderHandle, c: &rapier3d::prelude::Collider| {
-                    c.user_data != id && c.user_data != PLAYER
-                };
-                let (_, hit) = physics.cast_ray_and_get_normal(
-                    &Ray::new(from, Vec3::NEG_Y),
-                    far,
-                    true,
-                    QueryFilter::default().predicate(&test),
-                )?;
+                let test = |_: ColliderHandle, c: &rapier3d::prelude::Collider| c.user_data != id && c.user_data != PLAYER;
+                let (_, hit) = physics.cast_ray_and_get_normal(&Ray::new(from, Vec3::NEG_Y), far, true, QueryFilter::default().predicate(&test))?;
                 Some((hit.time_of_impact, hit.normal))
             };
-            self.moving |= m.motion.step_on(
-                &m.rig,
-                o.animation.as_deref(),
-                going,
-                feet.then_some((eye, &below)),
-            );
+            self.moving |= m.motion.step_on(&m.rig, o.animation.as_deref(), going, feet.then_some((eye, &below)));
         }
     }
 
     /// Where the bones of everything visible are. `t` goes from the last step (0) to this one (1).
     pub fn figures(&self, t: f32) -> HashMap<u32, (Figure, Face)> {
-        let all = self
-            .things
-            .iter()
-            .zip(&self.scene.objects)
-            .filter(|(_, o)| o.visible && !o.asleep);
-        all.filter_map(|(a, o)| Some((o.id, a.mover.as_ref()?)))
-            .map(|(id, m)| {
-                (
-                    id,
-                    (
-                        m.rig.figure(&m.motion.pose(&m.rig, t)),
-                        Face {
-                            shown: m.motion.shown_face(&m.rig.moods),
-                            wanted: m.motion.face,
-                        },
-                    ),
-                )
-            })
-            .collect()
+        let all = self.things.iter().zip(&self.scene.objects).filter(|(_, o)| o.visible && !o.asleep);
+        all.filter_map(|(a, o)| Some((o.id, a.mover.as_ref()?))).map(|(id, m)| (id, (m.rig.figure(&m.motion.pose(&m.rig, t)), Face { shown: m.motion.shown_face(&m.rig.moods), wanted: m.motion.face }))).collect()
     }
 
     pub fn play(&mut self, sound: Sound) {
@@ -1238,45 +947,22 @@ impl World {
     /// What an object sounds like. Models can be made of several things, so a triangle can be named.
     fn sounds_like(&self, o: &Object, triangle: Option<u32>) -> &'static str {
         if o.shape != Shape::Model {
-            return if o.surface.is_some() {
-                "stone"
-            } else {
-                surface(o.material)
-            };
+            return if o.surface.is_some() { "stone" } else { surface(o.material) };
         }
-        let model = o
-            .model
-            .as_deref()
-            .and_then(|m| self.library.find(m))
-            .map(|i| &self.library.models[i].1);
-        let Some(mesh) = model.map(|m| &m.mesh) else {
-            return "stone";
-        };
+        let model = o.model.as_deref().and_then(|m| self.library.find(m)).map(|i| &self.library.models[i].1);
+        let Some(mesh) = model.map(|m| &m.mesh) else { return "stone" };
         let hard = |t: &&[u32]| !crate::kit::is_leaf(mesh.vertices[t[0] as usize].part);
         let mut triangles = mesh.indices.chunks_exact(3).filter(hard);
-        let Some(t) = triangles.nth(triangle.unwrap_or(0) as usize) else {
-            return "stone";
-        };
+        let Some(t) = triangles.nth(triangle.unwrap_or(0) as usize) else { return "stone" };
         let part = mesh.vertices[t[0] as usize].part;
-        if part == 0 {
-            surface(o.material)
-        } else {
-            Material::ALL
-                .get((part >> 24) as usize & 15)
-                .map_or("stone", |m| surface(*m))
-        }
+        if part == 0 { surface(o.material) } else { Material::ALL.get((part >> 24) as usize & 15).map_or("stone", |m| surface(*m)) }
     }
 
     /// What someone at this place stands on.
     pub fn ground(&self, from: Vec3, far: f32) -> &'static str {
         let test = |_: ColliderHandle, c: &rapier3d::prelude::Collider| c.user_data != PLAYER;
         let filter = QueryFilter::default().predicate(&test);
-        let Some((c, hit)) =
-            self.physics
-                .cast_ray_and_get_normal(&Ray::new(from, Vec3::NEG_Y), far, true, filter)
-        else {
-            return "stone";
-        };
+        let Some((c, hit)) = self.physics.cast_ray_and_get_normal(&Ray::new(from, Vec3::NEG_Y), far, true, filter) else { return "stone" };
         let snow = self.scene.environment.snow > 0.3;
         if snow && self.ray(from, Vec3::Y, 60.0, |d| d == PLAYER).is_none() {
             return "snow";
@@ -1285,13 +971,7 @@ impl World {
         if let (Some(LAND), Some(l)) = (data, &self.scene.land) {
             let layer = &l.layers[l.layer_at(Vec2::new(from.x, from.z))];
             // Earth and sand are made of the same material as walls, but sound like the ground.
-            return if layer.name == "snow" {
-                "snow"
-            } else if matches!(layer.name.as_str(), "earth" | "sand") {
-                "grass"
-            } else {
-                surface(layer.material)
-            };
+            return if layer.name == "snow" { "snow" } else if matches!(layer.name.as_str(), "earth" | "sand") { "grass" } else { surface(layer.material) };
         }
         let id = data.and_then(|d| u32::try_from(d).ok());
         let triangle = match hit.feature {
@@ -1299,8 +979,7 @@ impl World {
             FeatureId::Face(i) => Some(i),
             _ => None,
         };
-        id.and_then(|id| self.object(id))
-            .map_or("stone", |o| self.sounds_like(o, triangle))
+        id.and_then(|id| self.object(id)).map_or("stone", |o| self.sounds_like(o, triangle))
     }
 
     /// Places of everything that isn't where the scene has it. `t` goes from the last step (0) to this one (1).
@@ -1320,29 +999,17 @@ impl World {
         }
         let test = |_: ColliderHandle, c: &rapier3d::prelude::Collider| !skip(c.user_data);
         let filter = QueryFilter::default().predicate(&test);
-        let (c, hit) =
-            self.physics
-                .cast_ray_and_get_normal(&Ray::new(from, dir), far, true, filter)?;
+        let (c, hit) = self.physics.cast_ray_and_get_normal(&Ray::new(from, dir), far, true, filter)?;
         let data = self.physics.colliders.get(c)?.user_data;
         let far = hit.time_of_impact;
-        Some(Hit {
-            object: u32::try_from(data).ok(),
-            position: from + dir * far,
-            normal: hit.normal,
-            distance: far,
-            land: data == LAND,
-        })
+        Some(Hit { object: u32::try_from(data).ok(), position: from + dir * far, normal: hit.normal, distance: far, land: data == LAND })
     }
 
     /// Everything that overlaps a shape: objects by id, and the player.
     pub fn overlaps(&self, shape: &SharedShape, at: (Vec3, Quat), skip: u32) -> Vec<u128> {
         let filter = QueryFilter::default();
-        let hits = self
-            .physics
-            .intersect_shape(Pose::from_parts(at.0, at.1), &**shape, filter);
-        hits.map(|(_, c)| c.user_data)
-            .filter(|d| *d != skip as u128 && *d != LAND)
-            .collect()
+        let hits = self.physics.intersect_shape(Pose::from_parts(at.0, at.1), &**shape, filter);
+        hits.map(|(_, c)| c.user_data).filter(|d| *d != skip as u128 && *d != LAND).collect()
     }
 }
 
@@ -1355,49 +1022,15 @@ mod tests {
     #[test]
     fn copies_share_their_shape_and_sizes_stay_right() {
         let mut library = Library::default();
-        library.models.push((
-            "block".into(),
-            Model {
-                mesh: Mesh::of(Shape::Box),
-                size: Vec3::ONE,
-                parts: vec![],
-                surfaces: vec![],
-                centre: Vec3::ZERO,
-                lamps: vec![],
-                rig: None,
-                drawing: None,
-            },
-        ));
-        let block = |id, x: f32, size: [f32; 3]| Object {
-            id,
-            shape: Shape::Model,
-            model: Some("block".into()),
-            position: [x, 0.0, 0.0],
-            size,
-            ..Default::default()
-        };
-        let objects = vec![
-            block(1, 0.0, [1.0, 2.0, 1.0]),
-            block(2, 10.0, [1.0, 2.0, 1.0]),
-            block(3, 20.0, [1.0, 6.0, 1.0]),
-        ];
-        let mut w = World::new(
-            &Scene {
-                objects,
-                ..Default::default()
-            },
-            Rc::new(library),
-        );
+        library.models.push(("block".into(), Model { mesh: Mesh::of(Shape::Box), size: Vec3::ONE, parts: vec![], surfaces: vec![], centre: Vec3::ZERO, lamps: vec![], rig: None, drawing: None }));
+        let block = |id, x: f32, size: [f32; 3]| Object { id, shape: Shape::Model, model: Some("block".into()), position: [x, 0.0, 0.0], size, ..Default::default() };
+        let objects = vec![block(1, 0.0, [1.0, 2.0, 1.0]), block(2, 10.0, [1.0, 2.0, 1.0]), block(3, 20.0, [1.0, 6.0, 1.0])];
+        let mut w = World::new(&Scene { objects, ..Default::default() }, Rc::new(library));
         // Rays find things after the first step.
         w.physics.step();
         assert_eq!(w.bumps.len(), 2);
         for (x, top) in [(0.0, 1.0), (10.0, 1.0), (20.0, 3.0)] {
-            let hit = w.physics.cast_ray_and_get_normal(
-                &Ray::new(Vec3::new(x + 0.2, 50.0, 0.1), Vec3::NEG_Y),
-                100.0,
-                true,
-                QueryFilter::default(),
-            );
+            let hit = w.physics.cast_ray_and_get_normal(&Ray::new(Vec3::new(x + 0.2, 50.0, 0.1), Vec3::NEG_Y), 100.0, true, QueryFilter::default());
             let far = hit.unwrap().1.time_of_impact;
             assert!((50.0 - far - top).abs() < 1e-3, "{x}: {far}");
         }
@@ -1416,39 +1049,19 @@ mod tests {
         let check = |w: &World| {
             let l = w.scene.land.as_ref().unwrap();
             for i in 0..300 {
-                let at = Vec2::new(
-                    (i * 37 % 250) as f32 - 124.63,
-                    (i * 91 % 251) as f32 - 124.21,
-                );
-                let hit = w
-                    .ray(Vec3::new(at.x, 100.0, at.y), Vec3::NEG_Y, 200.0, |_| false)
-                    .unwrap();
-                assert!(
-                    hit.land
-                        && hit.object.is_none()
-                        && (hit.position.y - l.height(at)).abs() < 0.01,
-                    "{at}: {} and {}",
-                    hit.position.y,
-                    l.height(at)
-                );
+                let at = Vec2::new((i * 37 % 250) as f32 - 124.63, (i * 91 % 251) as f32 - 124.21);
+                let hit = w.ray(Vec3::new(at.x, 100.0, at.y), Vec3::NEG_Y, 200.0, |_| false).unwrap();
+                assert!(hit.land && hit.object.is_none() && (hit.position.y - l.height(at)).abs() < 0.01, "{at}: {} and {}", hit.position.y, l.height(at));
             }
         };
         check(&w);
         // Also on the seams, after only some tiles were made again.
         let before = w.ground.clone();
-        w.scene.land.as_mut().unwrap().touch(
-            Vec2::new(1.0, 3.0),
-            &crate::land::Brush {
-                amount: 9.0,
-                ..Default::default()
-            },
-        );
+        w.scene.land.as_mut().unwrap().touch(Vec2::new(1.0, 3.0), &crate::land::Brush { amount: 9.0, ..Default::default() });
         w.shape_land();
         w.physics.step();
         check(&w);
-        assert!(
-            w.ground.iter().zip(&before).any(|(a, b)| a == b) && w.physics.colliders.len() == 16
-        );
+        assert!(w.ground.iter().zip(&before).any(|(a, b)| a == b) && w.physics.colliders.len() == 16);
     }
 
     #[test]
@@ -1456,12 +1069,7 @@ mod tests {
         let mut s = hilly();
         s.load_distance = 50.0;
         for i in 0..100 {
-            s.add(Object {
-                position: [i as f32 * 10.0, 50.0, 0.0],
-                size: [2.0; 3],
-                effect: Some("campfire".into()),
-                ..Default::default()
-            });
+            s.add(Object { position: [i as f32 * 10.0, 50.0, 0.0], size: [2.0; 3], effect: Some("campfire".into()), ..Default::default() });
         }
         let mut w = World::new(&s, Rc::default());
         assert!(w.show_effects().is_empty());
@@ -1472,11 +1080,7 @@ mod tests {
         for i in 0..1200 {
             w.keep_near(Vec3::new(i as f32 * 0.25, 50.0, 0.0));
         }
-        assert!(
-            !w.scene.objects[30].asleep
-                && w.scene.objects[0].asleep
-                && w.physics.colliders.len() > solid
-        );
+        assert!(!w.scene.objects[30].asleep && w.scene.objects[0].asleep && w.physics.colliders.len() > solid);
         w.keep_near(Vec3::new(990.0, 50.0, 0.0));
         assert!(!w.scene.objects[99].asleep && w.scene.objects[30].asleep && w.awake().0 <= 8);
         // Only what is near burns.

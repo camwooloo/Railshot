@@ -22,12 +22,7 @@ impl Weight {
         let mut f = [Biquad::default(); 2];
         f[0].shelf(1500.0, 4.0, true);
         f[1].cut(38.0, 0.5);
-        Self {
-            filters: [f; 2],
-            sum: 0.0,
-            count: 0,
-            steps: vec![],
-        }
+        Self { filters: [f; 2], sum: 0.0, count: 0, steps: vec![] }
     }
     #[inline]
     pub fn add(&mut self, x: Pair) {
@@ -49,10 +44,7 @@ impl Weight {
             steps.push((self.sum / STEP as f64) as f32);
         }
         steps.resize(steps.len().max(4), 0.0);
-        steps
-            .windows(4)
-            .map(|w| w.iter().sum::<f32>() / 4.0)
-            .collect()
+        steps.windows(4).map(|w| w.iter().sum::<f32>() / 4.0).collect()
     }
     /// In LUFS. Quiet parts don't count. Of a sound under four seconds the loudest moment counts, because it has no
     /// average. From twelve seconds on only the average counts, and in between both do.
@@ -70,18 +62,9 @@ impl Weight {
     fn average(&self) -> Option<f32> {
         let lufs = |p: f32| 10.0 * p.max(1e-12).log10() - 0.691;
         let mean = |v: &[f32]| (!v.is_empty()).then(|| v.iter().sum::<f32>() / v.len() as f32);
-        let heard: Vec<f32> = self
-            .windows()
-            .into_iter()
-            .filter(|p| lufs(*p) > -70.0)
-            .collect();
+        let heard: Vec<f32> = self.windows().into_iter().filter(|p| lufs(*p) > -70.0).collect();
         let first = lufs(mean(&heard)?);
-        Some(lufs(mean(
-            &heard
-                .into_iter()
-                .filter(|p| lufs(*p) > first - 10.0)
-                .collect::<Vec<_>>(),
-        )?))
+        Some(lufs(mean(&heard.into_iter().filter(|p| lufs(*p) > first - 10.0).collect::<Vec<_>>())?))
     }
 }
 
@@ -99,30 +82,17 @@ fn average(data: &[Pair]) -> Vec<f32> {
     let hop = (data.len() / 400).max(SIZE / 2);
     let mut count = 0;
     for at in (0..data.len().max(1)).step_by(hop) {
-        let mut part: Vec<f32> = data[at..data.len().min(at + SIZE)]
-            .iter()
-            .map(|d| (d[0] + d[1]) * 0.5)
-            .collect();
+        let mut part: Vec<f32> = data[at..data.len().min(at + SIZE)].iter().map(|d| (d[0] + d[1]) * 0.5).collect();
         part.resize(SIZE, 0.0);
-        spectrum(&part)
-            .iter()
-            .zip(&mut sum)
-            .for_each(|(v, s)| *s += v * v);
+        spectrum(&part).iter().zip(&mut sum).for_each(|(v, s)| *s += v * v);
         count += 1;
     }
     sum.iter().map(|s| s / count.max(1) as f32).collect()
 }
 
 /// Name, and where it ends in hertz.
-const BANDS: [(&str, f32); 7] = [
-    ("sub (below 60 Hz)", 60.0),
-    ("bass (60 to 200)", 200.0),
-    ("warmth (200 to 500)", 500.0),
-    ("middle (500 to 2000)", 2000.0),
-    ("presence (2000 to 5000)", 5000.0),
-    ("clarity (5000 to 10000)", 10_000.0),
-    ("air (above 10000)", 20_000.0),
-];
+const BANDS: [(&str, f32); 7] =
+    [("sub (below 60 Hz)", 60.0), ("bass (60 to 200)", 200.0), ("warmth (200 to 500)", 500.0), ("middle (500 to 2000)", 2000.0), ("presence (2000 to 5000)", 5000.0), ("clarity (5000 to 10000)", 10_000.0), ("air (above 10000)", 20_000.0)];
 
 fn bands(data: &[Pair]) -> [f32; 7] {
     let power = average(data);
@@ -161,15 +131,8 @@ pub fn report(piece: &Piece, done: &Done) -> Value {
             continue;
         }
         match l {
-            None => warn.push(format!(
-                "the track '{}' can't be heard: it has no notes in its clips, or is far too quiet",
-                t.name
-            )),
-            Some(l) if *l < loud - 30.0 => warn.push(format!(
-                "the track '{}' is almost lost, {:.0} dB below the whole",
-                t.name,
-                loud - l
-            )),
+            None => warn.push(format!("the track '{}' can't be heard: it has no notes in its clips, or is far too quiet", t.name)),
+            Some(l) if *l < loud - 30.0 => warn.push(format!("the track '{}' is almost lost, {:.0} dB below the whole", t.name, loud - l)),
             _ => {}
         }
     }
@@ -191,9 +154,7 @@ pub fn report(piece: &Piece, done: &Done) -> Value {
         }
     }
     if width > 0.6 {
-        warn.push(
-            "both sides cancel each other out. On one speaker much of this disappears".into(),
-        );
+        warn.push("both sides cancel each other out. On one speaker much of this disappears".into());
     }
     // How the loudness goes along, in at most 24 parts.
     let parts = ((seconds / 2.0).ceil() as usize).clamp(1, 24);
@@ -204,12 +165,8 @@ pub fn report(piece: &Piece, done: &Done) -> Value {
         w.average().unwrap_or(-70.0)
     };
     let course: Vec<f64> = data.chunks(long).map(|c| r1(part(c).max(-70.0))).collect();
-    let tracks: serde_json::Map<String, Value> = piece
-        .tracks
-        .iter()
-        .zip(&done.tracks)
-        .map(|(t, l)| (t.name.clone(), l.map_or(json!("silent"), |l| json!(r1(l)))))
-        .collect();
+    let tracks: serde_json::Map<String, Value> =
+        piece.tracks.iter().zip(&done.tracks).map(|(t, l)| (t.name.clone(), l.map_or(json!("silent"), |l| json!(r1(l))))).collect();
     let mut v = json!({
         "seconds": (seconds * 100.0).round() as f64 / 100.0,
         "loudness_lufs": r1(loud),
@@ -221,8 +178,7 @@ pub fn report(piece: &Piece, done: &Done) -> Value {
         "warnings": warn,
     });
     if parts > 1 {
-        v["loudness_along_the_way"] =
-            json!({ "seconds_each": r1(long as f32 / RATE), "lufs": course });
+        v["loudness_along_the_way"] = json!({ "seconds_each": r1(long as f32 / RATE), "lufs": course });
     }
     v
 }
@@ -239,57 +195,31 @@ pub fn picture(data: &[Pair], bar_seconds: Option<f32>) -> Picture {
     let (width, wave, tall) = (1100usize, 120usize, 420usize);
     let height = wave + tall;
     let mut out = vec![10u8; width * height * 3];
-    let mut put =
-        |x: usize, y: usize, c: [u8; 3]| out[(y * width + x) * 3..][..3].copy_from_slice(&c);
+    let mut put = |x: usize, y: usize, c: [u8; 3]| out[(y * width + x) * 3..][..3].copy_from_slice(&c);
     let (low, high) = (30f32, 18_000f32);
-    let row = |hz: f32| {
-        wave + tall - 1 - ((hz / low).ln() / (high / low).ln() * (tall - 1) as f32) as usize
-    };
+    let row = |hz: f32| wave + tall - 1 - ((hz / low).ln() / (high / low).ln() * (tall - 1) as f32) as usize;
     let lines = [row(100.0), row(1000.0), row(10_000.0)];
     let mut bars = vec![false; width];
     if let Some(b) = bar_seconds {
         let each = b * RATE / data.len().max(1) as f32 * width as f32;
         if each > 6.0 {
-            (0..)
-                .map(|i| (i as f32 * each) as usize)
-                .take_while(|x| *x < width)
-                .for_each(|x| bars[x] = true);
+            (0..).map(|i| (i as f32 * each) as usize).take_while(|x| *x < width).for_each(|x| bars[x] = true);
         }
     }
     for x in 0..width {
         let from = x * data.len() / width;
         let to = ((x + 1) * data.len() / width).max(from + 1).min(data.len());
         let part = &data[from.min(to)..to];
-        let (a, b) = part
-            .iter()
-            .flatten()
-            .fold((0f32, 0f32), |(a, b), v| (a.min(*v), b.max(*v)));
+        let (a, b) = part.iter().flatten().fold((0f32, 0f32), |(a, b), v| (a.min(*v), b.max(*v)));
         let half = wave as f32 / 2.0 - 2.0;
         let (top, end) = ((half - b * half) as usize, (half - a * half) as usize);
         for y in 0..wave {
-            put(
-                x,
-                y,
-                if (top..=end).contains(&y) {
-                    [255, 140, 60]
-                } else if bars[x] {
-                    [44, 44, 52]
-                } else {
-                    [14, 14, 17]
-                },
-            );
+            put(x, y, if (top..=end).contains(&y) { [255, 140, 60] } else if bars[x] { [44, 44, 52] } else { [14, 14, 17] });
         }
         let centre = (from + to) / 2;
         let at = |size: usize| -> Vec<f32> {
             let start = centre as isize - size as isize / 2;
-            let part: Vec<f32> = (0..size as isize)
-                .map(|i| {
-                    usize::try_from(start + i)
-                        .ok()
-                        .and_then(|i| data.get(i))
-                        .map_or(0.0, |d| (d[0] + d[1]) * 0.5)
-                })
-                .collect();
+            let part: Vec<f32> = (0..size as isize).map(|i| usize::try_from(start + i).ok().and_then(|i| data.get(i)).map_or(0.0, |d| (d[0] + d[1]) * 0.5)).collect();
             spectrum(&part)
         };
         // Long windows see low pitches well, short ones see hits well.
@@ -306,31 +236,12 @@ pub fn picture(data: &[Pair], bar_seconds: Option<f32>) -> Picture {
             // High pitches are weaker in all sounds, so they are lifted to be seen.
             let db = to_db(v) + 3.0 * (hz / 1000.0).log2();
             let s = ((db + 78.0) / 66.0).clamp(0.0, 1.0);
-            let c = [
-                (s * 1.5).min(1.0) * 255.0,
-                (s * 1.7 - 0.6).clamp(0.0, 1.0) * 235.0,
-                ((s * 3.0).min(1.0) * 0.45 - (s - 0.5).max(0.0) * 0.8 + (s - 0.85).max(0.0) * 4.0)
-                    .clamp(0.0, 1.0)
-                    * 255.0,
-            ]
-            .map(|v| v as u8);
+            let c = [(s * 1.5).min(1.0) * 255.0, (s * 1.7 - 0.6).clamp(0.0, 1.0) * 235.0, ((s * 3.0).min(1.0) * 0.45 - (s - 0.5).max(0.0) * 0.8 + (s - 0.85).max(0.0) * 4.0).clamp(0.0, 1.0) * 255.0].map(|v| v as u8);
             let line = lines.contains(&(wave + y)) || bars[x];
-            put(
-                x,
-                wave + y,
-                if line {
-                    c.map(|v| v.saturating_add(34))
-                } else {
-                    c
-                },
-            );
+            put(x, wave + y, if line { c.map(|v| v.saturating_add(34)) } else { c });
         }
     }
-    Picture {
-        width,
-        height,
-        data: out,
-    }
+    Picture { width, height, data: out }
 }
 
 /// A wav file with 24 bits, which every program can open.
@@ -362,9 +273,7 @@ mod tests {
     #[test]
     fn loudness_agrees_with_the_standard() {
         // A tone of 997 Hz at -20 dB on both sides measures -20 LUFS.
-        let data: Vec<Pair> = (0..480_000)
-            .map(|i| [(i as f32 / RATE * 997.0 * std::f32::consts::TAU).sin() * 0.1; 2])
-            .collect();
+        let data: Vec<Pair> = (0..480_000).map(|i| [(i as f32 / RATE * 997.0 * std::f32::consts::TAU).sin() * 0.1; 2]).collect();
         assert!((loudness(&data) + 20.0).abs() < 0.25, "{}", loudness(&data));
         // Long silence doesn't make it quieter.
         let mut more = data.clone();
@@ -376,13 +285,8 @@ mod tests {
     #[test]
     fn a_wav_file_can_be_read_again() {
         let data: Vec<Pair> = (0..999).map(|i| [i as f32 / 1000.0, -0.5]).collect();
-        let d = kira::sound::static_sound::StaticSoundData::from_cursor(std::io::Cursor::new(wav(
-            &data,
-        )))
-        .unwrap();
+        let d = kira::sound::static_sound::StaticSoundData::from_cursor(std::io::Cursor::new(wav(&data))).unwrap();
         assert_eq!((d.frames.len(), d.sample_rate), (999, 48_000));
-        assert!(
-            (d.frames[500].left - 0.5).abs() < 1e-4 && (d.frames[500].right + 0.5).abs() < 1e-4
-        );
+        assert!((d.frames[500].left - 0.5).abs() < 1e-4 && (d.frames[500].right + 0.5).abs() < 1e-4);
     }
 }

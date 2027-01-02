@@ -76,10 +76,7 @@ fn decibels(strength: f32) -> Decibels {
     Decibels(20.0 * strength.max(0.0005).log10())
 }
 fn slowly(seconds: f32) -> Tween {
-    Tween {
-        duration: Duration::from_secs_f32(seconds),
-        ..Default::default()
-    }
+    Tween { duration: Duration::from_secs_f32(seconds), ..Default::default() }
 }
 
 impl Audio {
@@ -87,29 +84,18 @@ impl Audio {
     pub fn new() -> Option<Self> {
         let mut manager = AudioManager::<Speakers>::new(settings()).ok()?;
         let mut track = TrackBuilder::new();
-        let reverb = track.add_effect(
-            ReverbBuilder::new()
-                .feedback(0.72)
-                .damping(0.45)
-                .mix(Mix(0.04)),
-        );
+        let reverb = track.add_effect(ReverbBuilder::new().feedback(0.72).damping(0.45).mix(Mix(0.04)));
         let place = manager.add_sub_track(track).ok()?;
         let built_in = Shelf::default();
         let shelf = built_in.clone();
         std::thread::spawn(move || {
             for s in SOUNDS {
-                let versions =
-                    (0..s.versions)
-                        .filter_map(|v| make(s.name, v))
-                        .map(|d| StaticSoundData {
-                            sample_rate: RATE,
-                            frames: d
-                                .into_iter()
-                                .map(|[left, right]| Frame { left, right })
-                                .collect(),
-                            settings: StaticSoundSettings::default(),
-                            slice: None,
-                        });
+                let versions = (0..s.versions).filter_map(|v| make(s.name, v)).map(|d| StaticSoundData {
+                    sample_rate: RATE,
+                    frames: d.into_iter().map(|[left, right]| Frame { left, right }).collect(),
+                    settings: StaticSoundSettings::default(),
+                    slice: None,
+                });
                 let versions = versions.collect();
                 if let Ok(mut shelf) = shelf.lock() {
                     shelf.insert(s.name.into(), versions);
@@ -117,10 +103,7 @@ impl Audio {
             }
         });
         Some(Self {
-            manager,
-            place,
-            reverb,
-            built_in,
+            manager, place, reverb, built_in,
             files: Shelf::default(),
             maker: Maker::new(),
             music: None,
@@ -144,10 +127,7 @@ impl Audio {
         self.maker.begin(folder, first);
         let mut fresh = vec![];
         for (name, path) in files(folder) {
-            let at = std::fs::metadata(&path)
-                .ok()
-                .filter(|m| m.len() <= LARGEST)
-                .and_then(|m| m.modified().ok());
+            let at = std::fs::metadata(&path).ok().filter(|m| m.len() <= LARGEST).and_then(|m| m.modified().ok());
             if at.is_some() && self.seen.get(&path) != Some(&at) {
                 self.seen.insert(path.clone(), at);
                 fresh.push((name, path));
@@ -175,14 +155,10 @@ impl Audio {
         }
         (self.volume, self.music_volume) = (all, music);
         for l in self.loops.values_mut() {
-            l.handle.set_volume(
-                decibels(l.volume * all * if l.outside && self.roof { 0.3 } else { 1.0 }),
-                slowly(0.1),
-            );
+            l.handle.set_volume(decibels(l.volume * all * if l.outside && self.roof { 0.3 } else { 1.0 }), slowly(0.1));
         }
         if let Some(m) = &mut self.music {
-            m.handle
-                .set_volume(decibels(m.volume * all * music), slowly(0.1));
+            m.handle.set_volume(decibels(m.volume * all * music), slowly(0.1));
         }
     }
 
@@ -205,20 +181,8 @@ impl Audio {
 
     /// Any of the sounds with this name: a file, a piece, or one that is built in. Also how many versions it has.
     fn find(&self, name: &str, pick: usize) -> Option<(StaticSoundData, usize)> {
-        let from = |shelf: &Shelf| {
-            shelf.lock().ok().and_then(|m| {
-                m.get(name)
-                    .filter(|v| !v.is_empty())
-                    .map(|v| (v[pick % v.len()].clone(), v.len()))
-            })
-        };
-        from(&self.files).or_else(|| {
-            if self.maker.has(name) {
-                self.maker.get(name, pick)
-            } else {
-                from(&self.built_in)
-            }
-        })
+        let from = |shelf: &Shelf| shelf.lock().ok().and_then(|m| m.get(name).filter(|v| !v.is_empty()).map(|v| (v[pick % v.len()].clone(), v.len())));
+        from(&self.files).or_else(|| if self.maker.has(name) { self.maker.get(name, pick) } else { from(&self.built_in) })
     }
 
     /// The music changes over to another piece, or ends when there is no name. There is only ever one.
@@ -230,11 +194,7 @@ impl Audio {
             return m.handle.set_volume(loud, slowly(seconds));
         }
         // What plays now goes on until the next one is ready.
-        let next = if s.name.is_empty() {
-            None
-        } else {
-            self.find(&s.name, 0)
-        };
+        let next = if s.name.is_empty() { None } else { self.find(&s.name, 0) };
         if next.is_none() && !s.name.is_empty() {
             return self.waiting.push(s);
         }
@@ -242,16 +202,8 @@ impl Audio {
             m.handle.stop(slowly(seconds));
         }
         if let Some((data, _)) = next {
-            let data = data
-                .volume(loud)
-                .playback_rate(s.pitch as f64)
-                .loop_region(0.0..)
-                .fade_in_tween(slowly(seconds));
-            self.music = self.manager.play(data).ok().map(|handle| Music {
-                name: s.name,
-                handle,
-                volume: s.volume,
-            });
+            let data = data.volume(loud).playback_rate(s.pitch as f64).loop_region(0.0..).fade_in_tween(slowly(seconds));
+            self.music = self.manager.play(data).ok().map(|handle| Music { name: s.name, handle, volume: s.volume });
         }
     }
     /// What plays as music now.
@@ -269,22 +221,13 @@ impl Audio {
     }
     pub fn surroundings(&mut self, roof: bool, walls: f32) {
         let size = (walls / 14.0).clamp(0.0, 1.0);
-        self.reverb.set_mix(
-            Mix(if roof { 0.09 + 0.13 * size } else { 0.03 }),
-            slowly(0.6),
-        );
-        self.reverb.set_feedback(
-            if roof { 0.62 + 0.24 * size as f64 } else { 0.6 },
-            slowly(0.6),
-        );
+        self.reverb.set_mix(Mix(if roof { 0.09 + 0.13 * size } else { 0.03 }), slowly(0.6));
+        self.reverb.set_feedback(if roof { 0.62 + 0.24 * size as f64 } else { 0.6 }, slowly(0.6));
         if roof != self.roof {
             self.roof = roof;
             let whole = self.volume;
             for l in self.loops.values_mut().filter(|l| l.outside) {
-                l.handle.set_volume(
-                    decibels(l.volume * whole * if roof { 0.3 } else { 1.0 }),
-                    slowly(0.8),
-                );
+                l.handle.set_volume(decibels(l.volume * whole * if roof { 0.3 } else { 1.0 }), slowly(0.8));
             }
         }
     }
@@ -314,10 +257,7 @@ impl Audio {
         if loud < 0.004 || !on && self.last.get(&s.name).is_some_and(|t| now - *t < APART) {
             return;
         }
-        self.count = self
-            .count
-            .wrapping_mul(1_664_525)
-            .wrapping_add(1_013_904_223);
+        self.count = self.count.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         let pick = (self.count >> 16) as usize;
         let Some((data, versions)) = self.find(&s.name, pick) else {
             if on && self.waiting.len() < 32 {
@@ -326,42 +266,15 @@ impl Audio {
             return;
         };
         // Sounds with several versions happen again and again, so no two of them are quite alike.
-        let vary = if versions > 1 {
-            1.0 + ((pick % 97) as f32 / 48.0 - 1.0) * 0.05
-        } else {
-            1.0
-        };
-        let outside = on
-            && s.at.is_none()
-            && matches!(
-                &*s.name,
-                "rain" | "wind" | "air" | "birds" | "night" | "city"
-            );
+        let vary = if versions > 1 { 1.0 + ((pick % 97) as f32 / 48.0 - 1.0) * 0.05 } else { 1.0 };
+        let outside = on && s.at.is_none() && matches!(&*s.name, "rain" | "wind" | "air" | "birds" | "night" | "city");
         let hidden = if outside && self.roof { 0.3 } else { 1.0 };
-        let data = data
-            .volume(decibels(loud * hidden))
-            .playback_rate((s.pitch * vary) as f64)
-            .panning(pan);
-        let data = if on {
-            data.loop_region(0.0..).fade_in_tween(slowly(0.8))
-        } else {
-            data
-        };
+        let data = data.volume(decibels(loud * hidden)).playback_rate((s.pitch * vary) as f64).panning(pan);
+        let data = if on { data.loop_region(0.0..).fade_in_tween(slowly(0.8)) } else { data };
         // What isn't in the world, such as buttons and music, has no echo.
-        let handle = if s.at.is_some() {
-            self.place.play(data)
-        } else {
-            self.manager.play(data)
-        };
+        let handle = if s.at.is_some() { self.place.play(data) } else { self.manager.play(data) };
         match handle {
-            Ok(handle) if on => drop(self.loops.insert(
-                s.name,
-                Loop {
-                    handle,
-                    volume: s.volume,
-                    outside,
-                },
-            )),
+            Ok(handle) if on => drop(self.loops.insert(s.name, Loop { handle, volume: s.volume, outside })),
             _ => drop(self.last.insert(s.name, now)),
         }
     }
@@ -369,16 +282,11 @@ impl Audio {
 
 /// Sound files in a project's folder, by the name that scripts use.
 pub fn files(folder: &Path) -> Vec<(String, PathBuf)> {
-    let Ok(list) = std::fs::read_dir(folder) else {
-        return vec![];
-    };
+    let Ok(list) = std::fs::read_dir(folder) else { return vec![] };
     let mut all: Vec<_> = list
         .flatten()
         .map(|e| e.path())
-        .filter(|p| {
-            p.extension()
-                .is_some_and(|e| FILES.iter().any(|f| e.eq_ignore_ascii_case(f)))
-        })
+        .filter(|p| p.extension().is_some_and(|e| FILES.iter().any(|f| e.eq_ignore_ascii_case(f))))
         .filter_map(|p| Some((p.file_stem()?.to_str()?.to_string(), p)))
         .collect();
     all.sort();
@@ -390,13 +298,7 @@ mod tests {
     use super::*;
 
     fn sound(name: &str, how: How) -> Sound {
-        Sound {
-            name: name.into(),
-            volume: 1.0,
-            pitch: 1.0,
-            at: None,
-            how,
-        }
+        Sound { name: name.into(), volume: 1.0, pitch: 1.0, at: None, how }
     }
     fn run(a: &mut Audio) {
         let b = a.manager.backend_mut();
@@ -422,10 +324,7 @@ mod tests {
         a.surroundings(true, 6.0);
         a.play(Sound::once("step/stone", 1.0, Vec3::new(3.0, 0.0, 0.0)));
         run(&mut a);
-        assert_eq!(
-            (a.manager.main_track().num_sounds(), a.place.num_sounds()),
-            (1, 1)
-        );
+        assert_eq!((a.manager.main_track().num_sounds(), a.place.num_sounds()), (1, 1));
         // Too far away to be heard, and the same again too soon.
         a.play(Sound::once("step/stone", 1.0, Vec3::new(3.0, 0.0, 0.0)));
         a.play(Sound::once("coin", 1.0, Vec3::new(3000.0, 0.0, 0.0)));

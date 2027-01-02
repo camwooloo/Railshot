@@ -33,9 +33,7 @@ pub struct Load {
 impl Load {
     pub fn now() -> Option<Self> {
         let text = std::fs::read_to_string(runs::home()?.join("pc.json")).ok()?;
-        serde_json::from_str::<Self>(&text)
-            .ok()
-            .filter(|l| runs::clock().saturating_sub(l.time) < FRESH)
+        serde_json::from_str::<Self>(&text).ok().filter(|l| runs::clock().saturating_sub(l.time) < FRESH)
     }
     pub fn quiet(&self) -> bool {
         !self.in_use && self.others_percent < QUIET
@@ -71,9 +69,7 @@ impl Steady {
 
 /// `programs`: the name of each program and how much of the graphics card it uses.
 pub fn judge(programs: &[(String, f32)], fullscreen: bool) -> (Load, bool) {
-    let others = programs
-        .iter()
-        .filter(|p| !p.0.to_lowercase().starts_with("railshot"));
+    let others = programs.iter().filter(|p| !p.0.to_lowercase().starts_with("railshot"));
     let mut load = Load::default();
     for (name, percent) in others {
         load.others_percent += percent;
@@ -98,12 +94,7 @@ mod windows {
     unsafe extern "system" {
         fn GetCurrentProcess() -> Handle;
         fn SetPriorityClass(process: Handle, class: u32) -> i32;
-        fn SetProcessInformation(
-            process: Handle,
-            class: i32,
-            info: *const c_void,
-            size: u32,
-        ) -> i32;
+        fn SetProcessInformation(process: Handle, class: i32, info: *const c_void, size: u32) -> i32;
         fn CreateToolhelp32Snapshot(what: u32, pid: u32) -> Handle;
         fn Process32FirstW(list: Handle, entry: *mut Program) -> i32;
         fn Process32NextW(list: Handle, entry: *mut Program) -> i32;
@@ -128,20 +119,9 @@ mod windows {
     #[link(name = "pdh")]
     unsafe extern "system" {
         fn PdhOpenQueryW(source: *const u16, user: usize, query: *mut Handle) -> u32;
-        fn PdhAddEnglishCounterW(
-            query: Handle,
-            path: *const u16,
-            user: usize,
-            counter: *mut Handle,
-        ) -> u32;
+        fn PdhAddEnglishCounterW(query: Handle, path: *const u16, user: usize, counter: *mut Handle) -> u32;
         fn PdhCollectQueryData(query: Handle) -> u32;
-        fn PdhGetFormattedCounterArrayW(
-            counter: Handle,
-            format: u32,
-            size: *mut u32,
-            count: *mut u32,
-            items: *mut Item,
-        ) -> u32;
+        fn PdhGetFormattedCounterArrayW(counter: Handle, format: u32, size: *mut u32, count: *mut u32, items: *mut Item) -> u32;
         fn PdhCloseQuery(query: Handle) -> u32;
     }
 
@@ -176,12 +156,7 @@ mod windows {
 
     /// Memory of the PC in gigabytes.
     pub fn memory() -> u64 {
-        let mut m = Memory {
-            size: size_of::<Memory>() as u32,
-            load: 0,
-            total: 0,
-            rest: [0; 6],
-        };
+        let mut m = Memory { size: size_of::<Memory>() as u32, load: 0, total: 0, rest: [0; 6] };
         // SAFETY: the size of the struct is in it, as Windows asks.
         unsafe { GlobalMemoryStatusEx(&mut m) };
         m.total >> 30
@@ -257,9 +232,7 @@ mod windows {
 
     impl Meter {
         pub fn new() -> Option<Self> {
-            let path: Vec<u16> = "\\GPU Engine(*)\\Utilization Percentage\0"
-                .encode_utf16()
-                .collect();
+            let path: Vec<u16> = "\\GPU Engine(*)\\Utilization Percentage\0".encode_utf16().collect();
             let (mut query, mut counter) = (null_mut(), null_mut());
             // SAFETY: the query is closed when the meter is dropped, and the path ends with a zero.
             unsafe {
@@ -272,12 +245,7 @@ mod windows {
                 }
                 PdhCollectQueryData(query);
             }
-            let mut m = Self {
-                query,
-                counter,
-                times: (0, 0),
-                names: HashMap::new(),
-            };
+            let mut m = Self { query, counter, times: (0, 0), names: HashMap::new() };
             m.processor();
             Some(m)
         }
@@ -289,16 +257,9 @@ mod windows {
             unsafe { GetSystemTimes(&mut idle, &mut kernel, &mut user) };
             // Kernel time has the idle time in it.
             let all = kernel + user;
-            let (di, da) = (
-                idle.wrapping_sub(self.times.0),
-                all.wrapping_sub(self.times.1),
-            );
+            let (di, da) = (idle.wrapping_sub(self.times.0), all.wrapping_sub(self.times.1));
             self.times = (idle, all);
-            if da == 0 {
-                0.0
-            } else {
-                (100.0 * (1.0 - di as f64 / da as f64)) as f32
-            }
+            if da == 0 { 0.0 } else { (100.0 * (1.0 - di as f64 / da as f64)) as f32 }
         }
 
         /// What each program has used of the graphics card since the last call, in percent.
@@ -311,48 +272,18 @@ mod windows {
                 if PdhCollectQueryData(self.query) != 0 {
                     return vec![];
                 }
-                PdhGetFormattedCounterArrayW(
-                    self.counter,
-                    DOUBLE,
-                    &mut size,
-                    &mut count,
-                    null_mut(),
-                );
-                let mut items = vec![
-                    Item {
-                        name: null(),
-                        status: 0,
-                        value: 0.0
-                    };
-                    size as usize / size_of::<Item>() + 1
-                ];
+                PdhGetFormattedCounterArrayW(self.counter, DOUBLE, &mut size, &mut count, null_mut());
+                let mut items = vec![Item { name: null(), status: 0, value: 0.0 }; size as usize / size_of::<Item>() + 1];
                 size = (items.len() * size_of::<Item>()) as u32;
-                if PdhGetFormattedCounterArrayW(
-                    self.counter,
-                    DOUBLE,
-                    &mut size,
-                    &mut count,
-                    items.as_mut_ptr(),
-                ) != 0
-                {
+                if PdhGetFormattedCounterArrayW(self.counter, DOUBLE, &mut size, &mut count, items.as_mut_ptr()) != 0 {
                     return vec![];
                 }
-                for i in items
-                    .iter()
-                    .take(count as usize)
-                    .filter(|i| i.status <= 1 && i.value > 0.0)
-                {
+                for i in items.iter().take(count as usize).filter(|i| i.status <= 1 && i.value > 0.0) {
                     let length = (0..512).take_while(|n| *i.name.add(*n) != 0).count();
                     let name = String::from_utf16_lossy(std::slice::from_raw_parts(i.name, length));
                     // pid_1234_luid_0x0_0x0_phys_0_eng_0_engtype_3D
-                    let pid = name
-                        .strip_prefix("pid_")
-                        .and_then(|n| n.split('_').next())
-                        .and_then(|n| n.parse().ok());
-                    if let (Some(pid), true) = (
-                        pid,
-                        name.contains("engtype_3D") || name.contains("engtype_Compute"),
-                    ) {
+                    let pid = name.strip_prefix("pid_").and_then(|n| n.split('_').next()).and_then(|n| n.parse().ok());
+                    if let (Some(pid), true) = (pid, name.contains("engtype_3D") || name.contains("engtype_Compute")) {
                         *by_pid.entry(pid).or_default() += i.value as f32;
                     }
                 }
@@ -365,10 +296,7 @@ mod windows {
             }
             let mut by_name: HashMap<String, f32> = HashMap::new();
             for (pid, percent) in by_pid {
-                let name = self
-                    .names
-                    .get(&pid)
-                    .map_or("Another program", String::as_str);
+                let name = self.names.get(&pid).map_or("Another program", String::as_str);
                 *by_name.entry(name.into()).or_default() += percent;
             }
             by_name.into_iter().collect()
@@ -406,15 +334,7 @@ mod tests {
         assert!(judge(&[p("Game.exe", 60.0), p("dwm.exe", 5.0)], false).1);
         assert!(judge(&[p("Game.exe", 15.0)], true).1);
         assert!(!judge(&[p("player.exe", 6.0)], true).1);
-        let (load, busy) = judge(
-            &[
-                p("railshot.exe", 90.0),
-                p("Railshot.exe", 9.0),
-                p("dwm.exe", 50.0),
-                p("web.exe", 3.0),
-            ],
-            false,
-        );
+        let (load, busy) = judge(&[p("railshot.exe", 90.0), p("Railshot.exe", 9.0), p("dwm.exe", 50.0), p("web.exe", 3.0)], false);
         assert!(!busy && load.heaviest == "web.exe" && load.others_percent == 53.0);
     }
 
@@ -422,12 +342,7 @@ mod tests {
     fn a_short_peak_changes_nothing() {
         let mut s = Steady::default();
         assert!(!s.add(true) && !s.add(false) && !s.add(true) && s.add(true));
-        assert!(
-            (0..4).all(|_| s.add(false))
-                && s.add(true)
-                && (0..4).all(|_| s.add(false))
-                && !s.add(false)
-        );
+        assert!((0..4).all(|_| s.add(false)) && s.add(true) && (0..4).all(|_| s.add(false)) && !s.add(false));
     }
 
     #[cfg(windows)]
@@ -436,11 +351,7 @@ mod tests {
         let mut m = Meter::new().unwrap();
         std::thread::sleep(Duration::from_millis(300));
         assert!((0.0..=100.0).contains(&m.processor()) && memory() > 1);
-        assert!(
-            m.graphics()
-                .iter()
-                .all(|p| p.1.is_finite() && !p.0.is_empty())
-        );
+        assert!(m.graphics().iter().all(|p| p.1.is_finite() && !p.0.is_empty()));
         assert!(programs().contains_key(&std::process::id()));
     }
 }

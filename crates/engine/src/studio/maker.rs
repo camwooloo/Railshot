@@ -61,23 +61,11 @@ impl Maker {
     /// A game begins. `first` are the names it is known to need, such as its music. They come before all others.
     pub fn begin(&self, folder: &Path, first: &[String]) {
         let names = super::names(folder);
-        let Ok(mut s) = self.0.state.lock() else {
-            return;
-        };
+        let Ok(mut s) = self.0.state.lock() else { return };
         s.folder = folder.into();
-        s.jobs = first
-            .iter()
-            .filter(|n| names.contains(n))
-            .chain(names.iter().filter(|n| !first.contains(n)))
-            .cloned()
-            .collect();
+        s.jobs = first.iter().filter(|n| names.contains(n)).chain(names.iter().filter(|n| !first.contains(n))).cloned().collect();
         // The rest is only made ahead of time when it is short. `work` decides that, and needs to know which were asked for.
-        let asked: Vec<String> = s
-            .jobs
-            .iter()
-            .take(first.iter().filter(|n| names.contains(n)).count())
-            .map(|n| format!("!{n}"))
-            .collect();
+        let asked: Vec<String> = s.jobs.iter().take(first.iter().filter(|n| names.contains(n)).count()).map(|n| format!("!{n}")).collect();
         s.jobs.drain(..asked.len());
         asked.into_iter().rev().for_each(|n| s.jobs.push_front(n));
         s.names = names;
@@ -85,10 +73,7 @@ impl Maker {
     }
 
     pub fn has(&self, name: &str) -> bool {
-        self.0
-            .state
-            .lock()
-            .is_ok_and(|s| s.names.iter().any(|n| n == name))
+        self.0.state.lock().is_ok_and(|s| s.names.iter().any(|n| n == name))
     }
 
     /// One of the versions, when it is ready. Otherwise it is made next.
@@ -98,10 +83,7 @@ impl Maker {
         let now = s.clock;
         if let Some(k) = s.kept.get_mut(name) {
             k.used = now;
-            return Some((
-                k.sound.get(pick % k.sound.len().max(1))?.clone(),
-                k.sound.len(),
-            ));
+            return Some((k.sound.get(pick % k.sound.len().max(1))?.clone(), k.sound.len()));
         }
         let job = format!("!{name}");
         if s.busy != name && s.names.iter().any(|n| n == name) && !s.jobs.contains(&job) {
@@ -119,11 +101,7 @@ fn finished(piece: &Arc<Piece>, folder: &Path) -> Result<Vec<StaticSoundData>, S
     Ok((0..piece.versions.max(1))
         .map(|v| StaticSoundData {
             sample_rate: RATE,
-            frames: mix::render(piece, v, &samples, threads)
-                .data
-                .into_iter()
-                .map(|[left, right]| Frame { left, right })
-                .collect(),
+            frames: mix::render(piece, v, &samples, threads).data.into_iter().map(|[left, right]| Frame { left, right }).collect(),
             settings: StaticSoundSettings::default(),
             slice: None,
         })
@@ -133,9 +111,7 @@ fn finished(piece: &Arc<Piece>, folder: &Path) -> Result<Vec<StaticSoundData>, S
 fn work(shared: &Shared) {
     loop {
         let (job, folder) = {
-            let Ok(mut s) = shared.state.lock() else {
-                return;
-            };
+            let Ok(mut s) = shared.state.lock() else { return };
             loop {
                 if s.over {
                     return;
@@ -145,9 +121,7 @@ fn work(shared: &Shared) {
                     s.busy = j.trim_start_matches('!').into();
                     break (j, s.folder.clone());
                 }
-                let Ok(next) = shared.news.wait(s) else {
-                    return;
-                };
+                let Ok(next) = shared.news.wait(s) else { return };
                 s = next;
             }
         };
@@ -168,45 +142,23 @@ fn work(shared: &Shared) {
         };
         let source = serde_json::to_string(&*piece).unwrap_or_default();
         // A sound file that a piece uses may have changed without the piece.
-        let same = !piece
-            .tracks
-            .iter()
-            .any(|t| t.instrument.kind == super::patch::Kind::Sample);
-        let known = shared
-            .state
-            .lock()
-            .is_ok_and(|s| s.kept.get(name).is_some_and(|k| k.source == source));
+        let same = !piece.tracks.iter().any(|t| t.instrument.kind == super::patch::Kind::Sample);
+        let known = shared.state.lock().is_ok_and(|s| s.kept.get(name).is_some_and(|k| k.source == source));
         if known && same || !asked && (piece.seconds() > SHORT || piece.endless) {
             continue;
         }
         match finished(&piece, &folder) {
             Ok(sound) => {
-                let Ok(mut s) = shared.state.lock() else {
-                    return;
-                };
+                let Ok(mut s) = shared.state.lock() else { return };
                 if s.folder != folder {
                     continue;
                 }
                 s.clock += 1;
                 let used = s.clock;
-                s.kept.insert(
-                    name.into(),
-                    Kept {
-                        source,
-                        sound,
-                        used,
-                    },
-                );
+                s.kept.insert(name.into(), Kept { source, sound, used });
                 let size = |k: &Kept| k.sound.iter().map(|d| d.frames.len()).sum::<usize>();
                 while s.kept.values().map(size).sum::<usize>() > MOST && s.kept.len() > 1 {
-                    let Some(old) = s
-                        .kept
-                        .iter()
-                        .min_by_key(|(_, k)| k.used)
-                        .map(|(n, _)| n.clone())
-                    else {
-                        break;
-                    };
+                    let Some(old) = s.kept.iter().min_by_key(|(_, k)| k.used).map(|(n, _)| n.clone()) else { break };
                     s.kept.remove(&old);
                 }
             }

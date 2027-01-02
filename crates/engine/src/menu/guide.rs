@@ -3,41 +3,10 @@
 use super::{Do, paint, theme};
 
 pub fn guide() -> String {
-    let themes: String = theme::ALL
-        .iter()
-        .map(|t| {
-            format!(
-                "  {:<9}{}. For the graphics styles {}\n",
-                t.name,
-                t.about,
-                t.fits.join(", ")
-            )
-        })
-        .collect();
-    let fonts: String = paint::FONTS
-        .iter()
-        .map(|f| f.0)
-        .collect::<Vec<_>>()
-        .join(", ");
-    let does: String = Do::ALL
-        .iter()
-        .map(|(w, l, a)| {
-            format!(
-                "  {:<9}{l}{}\n",
-                w,
-                if a.is_empty() {
-                    String::new()
-                } else {
-                    format!(" (behind it: {a})")
-                }
-            )
-        })
-        .collect();
-    GUIDE
-        .replace("{themes}", &themes)
-        .replace("{fonts}", &fonts)
-        .replace("{does}", &does)
-        .replace("{icons}", &paint::icon_names())
+    let themes: String = theme::ALL.iter().map(|t| format!("  {:<9}{}. For the graphics styles {}\n", t.name, t.about, t.fits.join(", "))).collect();
+    let fonts: String = paint::FONTS.iter().map(|f| f.0).collect::<Vec<_>>().join(", ");
+    let does: String = Do::ALL.iter().map(|(w, l, a)| format!("  {:<9}{l}{}\n", w, if a.is_empty() { String::new() } else { format!(" (behind it: {a})") })).collect();
+    GUIDE.replace("{themes}", &themes).replace("{fonts}", &fonts).replace("{does}", &does).replace("{icons}", &paint::icon_names())
 }
 
 const GUIDE: &str = r##"A screen is a menu (title, pause, settings, inventory, shop) or a display over the game (health, points, hints).
@@ -115,27 +84,11 @@ mod tests {
     #[test]
     fn the_guide_names_everything() {
         let g = super::guide();
-        for f in serde_json::to_value(super::super::Element {
-            text: "x".into(),
-            ..Default::default()
-        })
-        .unwrap()
-        .as_object()
-        .unwrap()
-        .keys()
-        {
+        for f in serde_json::to_value(super::super::Element { text: "x".into(), ..Default::default() }).unwrap().as_object().unwrap().keys() {
             assert!(g.contains(f.as_str()), "{f}");
         }
         for (k, _) in super::super::Kind::ALL {
-            assert!(
-                g.contains(&format!(
-                    "\n  {}",
-                    serde_json::to_value(k).unwrap().as_str().unwrap()
-                )) || g.contains(&format!(
-                    "  {}",
-                    serde_json::to_value(k).unwrap().as_str().unwrap()
-                ))
-            );
+            assert!(g.contains(&format!("\n  {}", serde_json::to_value(k).unwrap().as_str().unwrap())) || g.contains(&format!("  {}", serde_json::to_value(k).unwrap().as_str().unwrap())));
         }
         assert!(!g.contains("{themes}") && g.len() < 14_000, "{}", g.len());
     }

@@ -21,20 +21,13 @@ pub trait Kept: Clone + PartialEq + Serialize + DeserializeOwned + Default + 'st
         Ok(one)
     }
     fn read(text: &str) -> Result<Self, String> {
-        Self::from_value(
-            serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?,
-        )
+        Self::from_value(serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|e| e.to_string())?)
     }
     /// Without what has its usual value.
     fn brief(&self) -> Value {
-        let (all, usual) = (
-            serde_json::to_value(self).unwrap_or_default(),
-            serde_json::to_value(Self::default()).unwrap_or_default(),
-        );
+        let (all, usual) = (serde_json::to_value(self).unwrap_or_default(), serde_json::to_value(Self::default()).unwrap_or_default());
         crate::vfx::tidy(match (all, usual) {
-            (Value::Object(a), Value::Object(u)) => {
-                Value::Object(a.into_iter().filter(|(k, v)| u.get(k) != Some(v)).collect())
-            }
+            (Value::Object(a), Value::Object(u)) => Value::Object(a.into_iter().filter(|(k, v)| u.get(k) != Some(v)).collect()),
             (a, _) => a,
         })
     }
@@ -59,17 +52,7 @@ fn join(into: &mut Value, from: &Value, at: &mut Vec<String>) -> Result<(), Stri
                     list.push(v.clone());
                     continue;
                 }
-                let i = k
-                    .parse::<usize>()
-                    .ok()
-                    .filter(|i| *i < list.len())
-                    .ok_or_else(|| {
-                        format!(
-                            "{} has {} entries, numbered from 0, and no '{k}'",
-                            at.join("."),
-                            list.len()
-                        )
-                    })?;
+                let i = k.parse::<usize>().ok().filter(|i| *i < list.len()).ok_or_else(|| format!("{} has {} entries, numbered from 0, and no '{k}'", at.join("."), list.len()))?;
                 if v.is_null() {
                     gone.push(i);
                 } else {
@@ -114,14 +97,7 @@ pub struct Store<T> {
 
 impl<T: Kept> Store<T> {
     pub fn open(root: &Path) -> Self {
-        let mut s = Self {
-            folder: root.join(T::FOLDER),
-            own: BTreeMap::new(),
-            revision: 0,
-            open: BTreeMap::new(),
-            past: BTreeMap::new(),
-            future: BTreeMap::new(),
-        };
+        let mut s = Self { folder: root.join(T::FOLDER), own: BTreeMap::new(), revision: 0, open: BTreeMap::new(), past: BTreeMap::new(), future: BTreeMap::new() };
         for e in s.refresh() {
             eprintln!("{e}");
         }
@@ -130,26 +106,13 @@ impl<T: Kept> Store<T> {
     /// Another program may have changed the files. Gives back what is wrong with those that can't be used.
     pub fn refresh(&mut self) -> Vec<String> {
         let (mut wrong, mut own) = (vec![], BTreeMap::new());
-        for f in std::fs::read_dir(&self.folder)
-            .into_iter()
-            .flatten()
-            .flatten()
-        {
+        for f in std::fs::read_dir(&self.folder).into_iter().flatten().flatten() {
             let path = f.path();
-            let name = path
-                .file_stem()
-                .and_then(|s| s.to_str())
-                .unwrap_or("")
-                .to_string();
-            if path.extension().is_none_or(|e| e != "json")
-                || crate::assets::plain_name(&name).is_err()
-            {
+            let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+            if path.extension().is_none_or(|e| e != "json") || crate::assets::plain_name(&name).is_err() {
                 continue;
             }
-            match std::fs::read_to_string(&path)
-                .map_err(|e| e.to_string())
-                .and_then(|t| T::read(&t))
-            {
+            match std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|t| T::read(&t)) {
                 Ok(e) => {
                     let same = self.own.get(&name).filter(|o| ***o == e).cloned();
                     own.insert(name, same.unwrap_or_else(|| Arc::new(e)));
@@ -173,21 +136,11 @@ impl<T: Kept> Store<T> {
         self.own.get(name).cloned().or_else(|| ready(name))
     }
     pub fn find(&self, name: &str) -> Result<Arc<T>, String> {
-        self.get(name).ok_or_else(|| {
-            format!(
-                "there is no {} '{name}'. There are: {}",
-                T::ONE,
-                self.names().join(", ")
-            )
-        })
+        self.get(name).ok_or_else(|| format!("there is no {} '{name}'. There are: {}", T::ONE, self.names().join(", ")))
     }
     /// The project's own, and then the ready ones.
     pub fn names(&self) -> Vec<String> {
-        let rest = T::ready()
-            .iter()
-            .map(|r| r.0)
-            .filter(|n| !self.own.contains_key(*n))
-            .map(str::to_string);
+        let rest = T::ready().iter().map(|r| r.0).filter(|n| !self.own.contains_key(*n)).map(str::to_string);
         self.own.keys().cloned().chain(rest).collect()
     }
     pub fn is_own(&self, name: &str) -> bool {
@@ -201,9 +154,7 @@ impl<T: Kept> Store<T> {
     }
     /// Write down what `edit` has changed, as one step that can be undone.
     pub fn commit(&mut self, name: &str) -> Result<(), String> {
-        let Some(before) = self.open.remove(name) else {
-            return Ok(());
-        };
+        let Some(before) = self.open.remove(name) else { return Ok(()) };
         if before == self.own.get(name).cloned() {
             return Ok(());
         }
@@ -224,15 +175,9 @@ impl<T: Kept> Store<T> {
     }
     /// Bring the file in line with what is used. Without an own version there is no file.
     fn write(&self, name: &str) -> Result<(), String> {
-        let path = self
-            .folder
-            .join(format!("{}.json", crate::assets::plain_name(name)?));
+        let path = self.folder.join(format!("{}.json", crate::assets::plain_name(name)?));
         let Some(e) = self.own.get(name) else {
-            return if path.exists() {
-                std::fs::remove_file(path).map_err(|e| e.to_string())
-            } else {
-                Ok(())
-            };
+            return if path.exists() { std::fs::remove_file(path).map_err(|e| e.to_string()) } else { Ok(()) };
         };
         std::fs::create_dir_all(&self.folder).map_err(|e| e.to_string())?;
         let text = serde_json::to_string_pretty(&e.brief()).map_err(|e| e.to_string())? + "\n";
@@ -241,10 +186,7 @@ impl<T: Kept> Store<T> {
     /// Remove the project's own one. A ready one of the same name is back then. It can be undone.
     pub fn remove(&mut self, name: &str) -> Result<(), String> {
         self.commit(name)?;
-        let old = self
-            .own
-            .remove(name)
-            .ok_or(format!("'{name}' is not a {} of this project", T::ONE))?;
+        let old = self.own.remove(name).ok_or(format!("'{name}' is not a {} of this project", T::ONE))?;
         self.past.entry(name.into()).or_default().push(Some(old));
         self.future.remove(name);
         self.revision += 1;
@@ -252,22 +194,13 @@ impl<T: Kept> Store<T> {
     }
     pub fn can(&self, name: &str) -> (bool, bool) {
         let any = |m: &BTreeMap<String, Vec<Own<T>>>| m.get(name).is_some_and(|v| !v.is_empty());
-        (
-            any(&self.past) || self.open.contains_key(name),
-            any(&self.future),
-        )
+        (any(&self.past) || self.open.contains_key(name), any(&self.future))
     }
     /// Take the last change back, or make it again. False if there is none.
     pub fn undo(&mut self, name: &str, again: bool) -> Result<bool, String> {
         self.commit(name)?;
-        let (from, to) = if again {
-            (&mut self.future, &mut self.past)
-        } else {
-            (&mut self.past, &mut self.future)
-        };
-        let Some(new) = from.get_mut(name).and_then(Vec::pop) else {
-            return Ok(false);
-        };
+        let (from, to) = if again { (&mut self.future, &mut self.past) } else { (&mut self.past, &mut self.future) };
+        let Some(new) = from.get_mut(name).and_then(Vec::pop) else { return Ok(false) };
         let old = match new {
             Some(e) => self.own.insert(name.into(), e),
             None => self.own.remove(name),
@@ -279,26 +212,14 @@ impl<T: Kept> Store<T> {
     }
     pub fn free_name(&self, like: &str) -> String {
         let taken = self.names();
-        std::iter::once(like.to_string())
-            .chain((2..).map(|i| format!("{like}-{i}")))
-            .find(|n| !taken.contains(n))
-            .unwrap_or_default()
+        std::iter::once(like.to_string()).chain((2..).map(|i| format!("{like}-{i}"))).find(|n| !taken.contains(n)).unwrap_or_default()
     }
     /// The commands that all kinds share: list, read, write, change and delete, each followed by `_ONE`. `facts` is what to know about one.
-    pub fn answer(
-        &mut self,
-        command: &str,
-        args: &Value,
-        facts: impl Fn(&str, &T) -> Value,
-    ) -> Result<Value, String> {
+    pub fn answer(&mut self, command: &str, args: &Value, facts: impl Fn(&str, &T) -> Value) -> Result<Value, String> {
         let name = || args["name"].as_str().ok_or("'name' is needed");
         let verb = command.split('_').next().unwrap_or("");
         for problem in self.refresh() {
-            if args["name"]
-                .as_str()
-                .is_some_and(|n| problem.starts_with(&format!("{}/{n}.json", T::FOLDER)))
-                && verb != "write"
-            {
+            if args["name"].as_str().is_some_and(|n| problem.starts_with(&format!("{}/{n}.json", T::FOLDER))) && verb != "write" {
                 return Err(problem);
             }
         }
@@ -311,12 +232,7 @@ impl<T: Kept> Store<T> {
             Ok(v)
         };
         match verb {
-            "list" => self
-                .names()
-                .iter()
-                .map(|n| tell(self, n))
-                .collect::<Result<Vec<_>, _>>()
-                .map(|all| json!({ T::FOLDER: all })),
+            "list" => self.names().iter().map(|n| tell(self, n)).collect::<Result<Vec<_>, _>>().map(|all| json!({ T::FOLDER: all })),
             "read" => {
                 let mut v = tell(self, name()?)?;
                 v[T::ONE] = self.find(name()?)?.brief();
@@ -328,10 +244,7 @@ impl<T: Kept> Store<T> {
             }
             "change" if args["undo"] == true => {
                 if !self.undo(name()?, false)? {
-                    return Err(format!(
-                        "nothing was changed about '{}' since the engine started",
-                        name()?
-                    ));
+                    return Err(format!("nothing was changed about '{}' since the engine started", name()?));
                 }
                 tell(self, name()?)
             }
@@ -343,9 +256,7 @@ impl<T: Kept> Store<T> {
             }
             "delete" => {
                 self.remove(name()?)?;
-                Ok(
-                    json!({ "deleted": name()?, "back_to_the_ready_one": self.get(name()?).is_some() }),
-                )
+                Ok(json!({ "deleted": name()?, "back_to_the_ready_one": self.get(name()?).is_some() }))
             }
             _ => Err(format!("unknown command '{command}'")),
         }
@@ -354,22 +265,14 @@ impl<T: Kept> Store<T> {
 
 /// A ready-made one.
 pub fn ready<T: Kept>(name: &str) -> Option<Arc<T>> {
-    T::ready()
-        .iter()
-        .find(|r| r.0 == name)
-        .and_then(|r| T::read(r.1).ok())
-        .map(Arc::new)
+    T::ready().iter().find(|r| r.0 == name).and_then(|r| T::read(r.1).ok()).map(Arc::new)
 }
 
 /// One of this project, or a ready one, without keeping a list.
 pub fn load<T: Kept>(root: &Path, name: &str) -> Result<Arc<T>, String> {
-    let path = root
-        .join(T::FOLDER)
-        .join(format!("{}.json", crate::assets::plain_name(name)?));
+    let path = root.join(T::FOLDER).join(format!("{}.json", crate::assets::plain_name(name)?));
     match std::fs::read_to_string(&path) {
-        Ok(t) => T::read(&t)
-            .map(Arc::new)
-            .map_err(|e| format!("{}/{name}.json: {e}", T::FOLDER)),
+        Ok(t) => T::read(&t).map(Arc::new).map_err(|e| format!("{}/{name}.json: {e}", T::FOLDER)),
         Err(_) => ready(name).ok_or_else(|| format!("there is no {} called '{name}'", T::ONE)),
     }
 }

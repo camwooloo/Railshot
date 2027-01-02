@@ -50,29 +50,16 @@ mod hub {
     const ICON: u16 = 1;
     /// The icon stays for a moment, in case the next test starts right away.
     const LINGER: Duration = Duration::from_secs(5);
-    const WINDOW: Shape = Shape {
-        title: "What AI is doing",
-        size: SIZE,
-        flexible: false,
-    };
+    const WINDOW: Shape = Shape { title: "What AI is doing", size: SIZE, flexible: false };
 
     /// Start the program of the icon, unless it runs.
     pub fn start() -> Result<(), String> {
         let home = runs::home().ok_or("this PC has no folder for its user")?;
-        let Some(lock) = runs::grab(&home.join("tray.lock")) else {
-            return Ok(());
-        };
+        let Some(lock) = runs::grab(&home.join("tray.lock")) else { return Ok(()) };
         // From a copy, so that nobody has to wait for the icon before they can build the engine again.
         // The place never changes, because Windows remembers by it whether the person wants to see the icon.
-        let (own, copy) = (
-            std::env::current_exe().map_err(|e| e.to_string())?,
-            home.join("Railshot.exe"),
-        );
-        let about = |p: &Path| {
-            std::fs::metadata(p)
-                .and_then(|m| Ok((m.len(), m.modified()?)))
-                .ok()
-        };
+        let (own, copy) = (std::env::current_exe().map_err(|e| e.to_string())?, home.join("Railshot.exe"));
+        let about = |p: &Path| std::fs::metadata(p).and_then(|m| Ok((m.len(), m.modified()?))).ok();
         if about(&own) != about(&copy) {
             std::fs::copy(&own, &copy).map_err(|e| format!("{}: {e}", copy.display()))?;
         }
@@ -104,31 +91,14 @@ mod hub {
 
     pub fn run() -> Result<(), String> {
         let home = runs::home().ok_or("this PC has no folder for its user")?;
-        let Some(_only) = runs::grab(&home.join("tray.lock")) else {
-            return Ok(());
-        };
-        let events = EventLoop::<Wake>::with_user_event()
-            .build()
-            .map_err(|e| e.to_string())?;
+        let Some(_only) = runs::grab(&home.join("tray.lock")) else { return Ok(()) };
+        let events = EventLoop::<Wake>::with_user_event().build().map_err(|e| e.to_string())?;
         let proxy = events.create_proxy();
         let p = proxy.clone();
         std::thread::spawn(move || watch(&p));
         let args: Vec<String> = std::env::args().collect();
-        let engine = args
-            .iter()
-            .position(|a| a == "--of")
-            .and_then(|i| args.get(i + 1))
-            .map(PathBuf::from);
-        let mut hub = Hub {
-            proxy,
-            engine,
-            tray: None,
-            open: None,
-            closed: None,
-            next: None,
-            engines: vec![],
-            load: Load::default(),
-        };
+        let engine = args.iter().position(|a| a == "--of").and_then(|i| args.get(i + 1)).map(PathBuf::from);
+        let mut hub = Hub { proxy, engine, tray: None, open: None, closed: None, next: None, engines: vec![], load: Load::default() };
         events.run_app(&mut hub).map_err(|e| e.to_string())
     }
 
@@ -149,18 +119,10 @@ mod hub {
             if last_load.elapsed() >= pc::LOOK_EVERY {
                 last_load = Instant::now();
                 let processor = meter.as_mut().map_or(0.0, Meter::processor);
-                let (load, busy) = pc::judge(
-                    &meter.as_mut().map(Meter::graphics).unwrap_or_default(),
-                    pc::fullscreen(),
-                );
+                let (load, busy) = pc::judge(&meter.as_mut().map(Meter::graphics).unwrap_or_default(), pc::fullscreen());
                 // Playing in one of our own windows is a game too.
                 let busy = steady.add(busy) || all.iter().any(|e| e.open && e.playing);
-                let load = Load {
-                    time: runs::clock(),
-                    in_use: busy,
-                    processor_percent: processor,
-                    ..load
-                };
+                let load = Load { time: runs::clock(), in_use: busy, processor_percent: processor, ..load };
                 if let Some(h) = runs::home() {
                     let _ = runs::write(&h.join("pc.json"), &load);
                 }
@@ -195,24 +157,12 @@ mod hub {
         fn icon(&self, scale: f64) -> Result<TrayIcon, String> {
             let side = (16.0 * scale).round() as u32;
             let icon = Icon::from_resource(ICON, Some((side, side))).map_err(|e| e.to_string())?;
-            let tray = TrayIconBuilder::new()
-                .with_icon(icon)
-                .with_tooltip("Railshot")
-                .build()
-                .map_err(|e| e.to_string())?;
+            let tray = TrayIconBuilder::new().with_icon(icon).with_tooltip("Railshot").build().map_err(|e| e.to_string())?;
             let presses = self.proxy.clone();
             // Both buttons open the same window. It has everything that a menu would have.
             TrayIconEvent::set_event_handler(Some(move |e| {
-                if let TrayIconEvent::Click {
-                    button_state: MouseButtonState::Up,
-                    rect,
-                    ..
-                } = e
-                {
-                    let _ = presses.send_event(Wake::Press(PhysicalPosition::new(
-                        rect.position.x + rect.size.width as f64 * 0.5,
-                        rect.position.y,
-                    )));
+                if let TrayIconEvent::Click { button_state: MouseButtonState::Up, rect, .. } = e {
+                    let _ = presses.send_event(Wake::Press(PhysicalPosition::new(rect.position.x + rect.size.width as f64 * 0.5, rect.position.y)));
                 }
             }));
             Ok(tray)
@@ -223,41 +173,20 @@ mod hub {
             let on = |p: PhysicalPosition<f64>| {
                 el.available_monitors().find(|m| {
                     let (at, size) = (m.position(), m.size());
-                    (at.x as f64..(at.x + size.width as i32) as f64).contains(&p.x)
-                        && (at.y as f64..(at.y + size.height as i32) as f64).contains(&p.y)
+                    (at.x as f64..(at.x + size.width as i32) as f64).contains(&p.x) && (at.y as f64..(at.y + size.height as i32) as f64).contains(&p.y)
                 })
             };
-            let mut shape = attributes(el, &WINDOW)
-                .with_skip_taskbar(true)
-                .with_window_level(WindowLevel::AlwaysOnTop);
+            let mut shape = attributes(el, &WINDOW).with_skip_taskbar(true).with_window_level(WindowLevel::AlwaysOnTop);
             if let Some(m) = icon.and_then(on).or_else(|| el.primary_monitor()) {
                 let (at, all, scale) = (m.position(), m.size(), m.scale_factor());
                 let (wide, gap) = (SIZE.x as f64 * scale, 12.0 * scale);
                 // Lower on a small screen, so that it ends above the taskbar. Its list scrolls.
-                let high = (SIZE.y as f64 * scale)
-                    .min(all.height as f64 - 48.0 * scale - 2.0 * gap)
-                    .max(360.0 * scale);
-                let (left, top, right, bottom) = (
-                    at.x as f64,
-                    at.y as f64,
-                    at.x as f64 + all.width as f64,
-                    at.y as f64 + all.height as f64,
-                );
+                let high = (SIZE.y as f64 * scale).min(all.height as f64 - 48.0 * scale - 2.0 * gap).max(360.0 * scale);
+                let (left, top, right, bottom) = (at.x as f64, at.y as f64, at.x as f64 + all.width as f64, at.y as f64 + all.height as f64);
                 let icon = icon.unwrap_or(PhysicalPosition::new(right, bottom - 48.0 * scale));
-                let x = (icon.x - wide * 0.5)
-                    .min(right - wide - gap)
-                    .max(left + gap);
-                let y = if icon.y < top + all.height as f64 * 0.5 {
-                    icon.y + 48.0 * scale
-                } else {
-                    icon.y - high - gap
-                };
-                shape = shape
-                    .with_inner_size(PhysicalSize::new(wide, high))
-                    .with_position(PhysicalPosition::new(
-                        x,
-                        y.min(bottom - high - gap).max(top + gap),
-                    ));
+                let x = (icon.x - wide * 0.5).min(right - wide - gap).max(left + gap);
+                let y = if icon.y < top + all.height as f64 * 0.5 { icon.y + 48.0 * scale } else { icon.y - high - gap };
+                shape = shape.with_inner_size(PhysicalSize::new(wide, high)).with_position(PhysicalPosition::new(x, y.min(bottom - high - gap).max(top + gap)));
             }
             let proxy = self.proxy.clone();
             match Screen::new(el, shape, move |d| drop(proxy.send_event(Wake::Paint(d)))) {
@@ -279,13 +208,7 @@ mod hub {
         fn tell(&mut self) {
             let Some((s, f)) = &mut self.open else { return };
             let playing = self.engines.iter().any(|e| e.open && e.playing);
-            f.busy = if playing {
-                Some(String::new())
-            } else {
-                self.load
-                    .in_use
-                    .then(|| self.load.heaviest.trim_end_matches(".exe").to_string())
-            };
+            f.busy = if playing { Some(String::new()) } else { self.load.in_use.then(|| self.load.heaviest.trim_end_matches(".exe").to_string()) };
             s.window.request_redraw();
         }
 
@@ -297,9 +220,7 @@ mod hub {
             if let Err(e) = &painted {
                 eprintln!("{e}");
             }
-            let done = wants
-                .iter()
-                .any(|w| matches!(w, Want::Show(_) | Want::Railshot));
+            let done = wants.iter().any(|w| matches!(w, Want::Show(_) | Want::Railshot));
             wants.into_iter().for_each(|w| self.act(w));
             if asks.close || done || painted.is_err() {
                 self.close();
@@ -313,14 +234,8 @@ mod hub {
                     watch::tell(&e, "show");
                 }
                 Want::Stop(e) => watch::stop(&e),
-                Want::HideAll => own::engines()
-                    .iter()
-                    .filter(|e| e.background && e.open)
-                    .for_each(|e| watch::tell(e, "hide")),
-                Want::StopAll => own::engines()
-                    .iter()
-                    .filter(|e| e.background)
-                    .for_each(watch::stop),
+                Want::HideAll => own::engines().iter().filter(|e| e.background && e.open).for_each(|e| watch::tell(e, "hide")),
+                Want::StopAll => own::engines().iter().filter(|e| e.background).for_each(watch::stop),
                 Want::AtOnce(n) => {
                     if let Err(e) = (Settings { at_once: Some(n) }).save() {
                         eprintln!("{e}");
@@ -335,28 +250,17 @@ mod hub {
             if own::only_one().is_none() {
                 return to_front("Railshot");
             }
-            let Some(engine) = self.engine.as_ref().filter(|e| e.is_file()) else {
-                return;
-            };
+            let Some(engine) = self.engine.as_ref().filter(|e| e.is_file()) else { return };
             // The one that puts in updates first, where there is one.
             let start = engine.with_file_name("railshot-start.exe");
-            let mut c = if start.is_file() {
-                Command::new(start)
-            } else {
-                Command::new(engine)
-            };
+            let mut c = if start.is_file() { Command::new(start) } else { Command::new(engine) };
             if c.get_program() == engine.as_os_str() {
                 c.arg("--program");
                 if let Some(e) = self.engines.first() {
                     c.arg("--root").arg(&e.root);
                 }
             }
-            if let Err(e) = own::quiet(&mut c)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .spawn()
-            {
+            if let Err(e) = own::quiet(&mut c).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
                 eprintln!("{e}");
             }
         }
@@ -366,10 +270,7 @@ mod hub {
         fn resumed(&mut self, el: &ActiveEventLoop) {
             if self.tray.is_none() {
                 let scale = el.primary_monitor().map_or(1.0, |m| m.scale_factor());
-                self.tray = self
-                    .icon(scale)
-                    .map_err(|e| eprintln!("no tray icon: {e}"))
-                    .ok();
+                self.tray = self.icon(scale).map_err(|e| eprintln!("no tray icon: {e}")).ok();
                 if std::env::args().any(|a| a == "--show") {
                     self.open(el, None);
                 }
@@ -380,17 +281,10 @@ mod hub {
             match wake {
                 Wake::Engines(all) => {
                     self.engines = all;
-                    let waiting = self
-                        .engines
-                        .iter()
-                        .filter(|e| e.background && e.waiting.is_some())
-                        .count();
+                    let waiting = self.engines.iter().filter(|e| e.background && e.waiting.is_some()).count();
                     let running = self.engines.iter().filter(|e| e.background).count() - waiting;
                     if let Some(t) = &self.tray {
-                        let _ = t.set_tooltip(Some(format!(
-                            "Railshot: {}. Click to look",
-                            count(running, waiting)
-                        )));
+                        let _ = t.set_tooltip(Some(format!("Railshot: {}. Click to look", count(running, waiting))));
                     }
                     self.tell();
                 }
@@ -400,10 +294,7 @@ mod hub {
                 }
                 Wake::Press(at) => {
                     // Pressing the icon while the window is open has just closed it.
-                    let just = self
-                        .closed
-                        .take()
-                        .is_some_and(|c| c.elapsed() < Duration::from_millis(400));
+                    let just = self.closed.take().is_some_and(|c| c.elapsed() < Duration::from_millis(400));
                     if self.open.is_some() {
                         self.close();
                     } else if !just {

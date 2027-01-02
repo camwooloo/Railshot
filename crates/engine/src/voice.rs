@@ -10,14 +10,8 @@ use std::sync::Arc;
 
 /// Moments that ready-made scripts ask for. A game may ask for any other word.
 pub const USUAL: [(&str, &str); 8] = [
-    ("draw", "takes out a weapon"),
-    ("look", "looks at it"),
-    ("reload", "reloads"),
-    ("empty", "has no rounds left"),
-    ("knock-out", "knocks somebody out"),
-    ("streak", "has knocked out three or more in a row"),
-    ("last", "knocks out the last one"),
-    ("hurt", "gets hurt"),
+    ("draw", "takes out a weapon"), ("look", "looks at it"), ("reload", "reloads"), ("empty", "has no rounds left"), ("knock-out", "knocks somebody out"), ("streak", "has knocked out three or more in a row"),
+    ("last", "knocks out the last one"), ("hurt", "gets hurt"),
 ];
 const SCREEN: &str = "voice-line";
 
@@ -36,13 +30,7 @@ pub struct Line {
 }
 impl Default for Line {
     fn default() -> Self {
-        Self {
-            sound: String::new(),
-            words: String::new(),
-            often: 1.0,
-            volume: 1.0,
-            seconds: 2.0,
-        }
+        Self { sound: String::new(), words: String::new(), often: 1.0, volume: 1.0, seconds: 2.0 }
     }
 }
 
@@ -62,15 +50,7 @@ pub struct Voice {
 }
 impl Default for Voice {
     fn default() -> Self {
-        Self {
-            about: String::new(),
-            who: String::new(),
-            volume: 1.0,
-            pitch: 1.0,
-            gap: 3.0,
-            chance: BTreeMap::new(),
-            lines: BTreeMap::new(),
-        }
+        Self { about: String::new(), who: String::new(), volume: 1.0, pitch: 1.0, gap: 3.0, chance: BTreeMap::new(), lines: BTreeMap::new() }
     }
 }
 
@@ -81,13 +61,7 @@ impl Kept for Voice {
         &[("pocket-robot", include_str!("voices/pocket-robot.json"))]
     }
     fn check(&self) -> Result<(), String> {
-        let fits = |what: &str, v: f32, a: f32, b: f32| {
-            if (a..=b).contains(&v) {
-                Ok(())
-            } else {
-                Err(format!("{what} goes from {a} to {b}"))
-            }
-        };
+        let fits = |what: &str, v: f32, a: f32, b: f32| if (a..=b).contains(&v) { Ok(()) } else { Err(format!("{what} goes from {a} to {b}")) };
         fits("volume", self.volume, 0.0, 4.0)?;
         fits("pitch", self.pitch, 0.5, 2.0)?;
         fits("gap", self.gap, 0.0, 120.0)?;
@@ -96,27 +70,18 @@ impl Kept for Voice {
         }
         for (moment, lines) in &self.lines {
             if moment.is_empty() || lines.len() > 40 {
-                return Err(format!(
-                    "'{moment}': a moment needs a name and can have 40 lines at most"
-                ));
+                return Err(format!("'{moment}': a moment needs a name and can have 40 lines at most"));
             }
             for (i, l) in lines.iter().enumerate() {
                 if l.sound.is_empty() && l.words.is_empty() {
-                    return Err(format!(
-                        "{moment}, line {i}: it needs a sound, words or both"
-                    ));
+                    return Err(format!("{moment}, line {i}: it needs a sound, words or both"));
                 }
                 if l.words.chars().count() > 300 {
                     return Err(format!("{moment}, line {i}: the words are too long"));
                 }
                 fits(&format!("{moment}, line {i}: often"), l.often, 0.0, 100.0)?;
                 fits(&format!("{moment}, line {i}: volume"), l.volume, 0.0, 4.0)?;
-                fits(
-                    &format!("{moment}, line {i}: seconds"),
-                    l.seconds,
-                    0.2,
-                    30.0,
-                )?;
+                fits(&format!("{moment}, line {i}: seconds"), l.seconds, 0.2, 30.0)?;
             }
         }
         Ok(())
@@ -146,10 +111,7 @@ pub struct Said {
 }
 impl Talk {
     pub fn new(root: &Path) -> Self {
-        Self {
-            root: root.into(),
-            ..Default::default()
-        }
+        Self { root: root.into(), ..Default::default() }
     }
     fn voice(&mut self, name: &str) -> Result<Arc<Voice>, String> {
         if let Some(v) = self.voices.get(name) {
@@ -160,42 +122,17 @@ impl Talk {
         Ok(v)
     }
     /// One line for this moment. Nothing if there is none, if the voice is still speaking, or if it keeps quiet this time.
-    pub fn say(
-        &mut self,
-        name: &str,
-        moment: &str,
-        now: f32,
-        dice: [f32; 2],
-        always: bool,
-    ) -> Result<Option<Said>, String> {
+    pub fn say(&mut self, name: &str, moment: &str, now: f32, dice: [f32; 2], always: bool) -> Result<Option<Said>, String> {
         let v = self.voice(name)?;
-        let Some(lines) = v.lines.get(moment).filter(|l| !l.is_empty()) else {
-            return Ok(None);
-        };
-        if !always
-            && (self.free_at.get(name).is_some_and(|t| now < *t)
-                || dice[0] >= v.chance.get(moment).copied().unwrap_or(1.0))
-        {
+        let Some(lines) = v.lines.get(moment).filter(|l| !l.is_empty()) else { return Ok(None) };
+        if !always && (self.free_at.get(name).is_some_and(|t| now < *t) || dice[0] >= v.chance.get(moment).copied().unwrap_or(1.0)) {
             return Ok(None);
         }
         let key = (name.to_string(), moment.to_string());
         let before = self.last.get(&key).copied().filter(|_| lines.len() > 1);
         let weight = |i: usize, l: &Line| if Some(i) == before { 0.0 } else { l.often };
-        let mut left = dice[1]
-            * lines
-                .iter()
-                .enumerate()
-                .map(|(i, l)| weight(i, l))
-                .sum::<f32>();
-        let i = lines
-            .iter()
-            .enumerate()
-            .position(|(i, l)| {
-                left -= weight(i, l);
-                left < 0.0
-            })
-            .or((0..lines.len()).rev().find(|i| Some(*i) != before))
-            .unwrap_or(0);
+        let mut left = dice[1] * lines.iter().enumerate().map(|(i, l)| weight(i, l)).sum::<f32>();
+        let i = lines.iter().enumerate().position(|(i, l)| { left -= weight(i, l); left < 0.0 }).or((0..lines.len()).rev().find(|i| Some(*i) != before)).unwrap_or(0);
         self.last.insert(key, i);
         let l = &lines[i];
         self.free_at.insert(name.into(), now + v.gap.max(l.seconds));
@@ -203,16 +140,10 @@ impl Talk {
             self.until = Some(now + l.seconds);
         }
         let sound = (!l.sound.is_empty()).then(|| (l.sound.clone(), v.volume * l.volume, v.pitch));
-        Ok(Some(Said {
-            sound,
-            words: l.words.clone(),
-        }))
+        Ok(Some(Said { sound, words: l.words.clone() }))
     }
     pub fn who(&self, name: &str) -> String {
-        self.voices
-            .get(name)
-            .map(|v| v.who.clone())
-            .unwrap_or_default()
+        self.voices.get(name).map(|v| v.who.clone()).unwrap_or_default()
     }
     /// The words go when their time is over.
     pub fn step(&mut self, now: f32, menus: &mut crate::menu::run::Menus) {
@@ -254,51 +185,15 @@ mod tests {
     fn no_line_comes_twice_and_a_voice_waits_for_itself() {
         let mut t = Talk::new(Path::new("none"));
         let v = crate::kept::load::<Voice>(Path::new("none"), "pocket-robot").unwrap();
-        assert!(
-            v.lines.len() >= 6
-                && v.lines
-                    .values()
-                    .flatten()
-                    .all(|l| (crate::sound::info(&l.sound).is_some()
-                        || crate::studio::ready(&l.sound).is_some())
-                        && !l.words.is_empty())
-        );
+        assert!(v.lines.len() >= 6 && v.lines.values().flatten().all(|l| (crate::sound::info(&l.sound).is_some() || crate::studio::ready(&l.sound).is_some()) && !l.words.is_empty()));
         let mut before = String::new();
         for i in 0..30 {
-            let s = t
-                .say(
-                    "pocket-robot",
-                    "knock-out",
-                    i as f32 * 20.0,
-                    [0.0, (i as f32 * 0.37) % 1.0],
-                    false,
-                )
-                .unwrap()
-                .unwrap();
+            let s = t.say("pocket-robot", "knock-out", i as f32 * 20.0, [0.0, (i as f32 * 0.37) % 1.0], false).unwrap().unwrap();
             assert_ne!(s.words, before);
             before = s.words;
-            assert!(
-                t.say(
-                    "pocket-robot",
-                    "knock-out",
-                    i as f32 * 20.0 + 0.5,
-                    [0.0, 0.5],
-                    false
-                )
-                .unwrap()
-                .is_none()
-            );
+            assert!(t.say("pocket-robot", "knock-out", i as f32 * 20.0 + 0.5, [0.0, 0.5], false).unwrap().is_none());
         }
-        assert!(
-            t.say("pocket-robot", "knock-out", 580.5, [0.0, 0.5], true)
-                .unwrap()
-                .is_some()
-        );
-        assert!(
-            t.say("pocket-robot", "nothing", 900.0, [0.0, 0.5], true)
-                .unwrap()
-                .is_none()
-                && t.say("nobody", "x", 0.0, [0.0; 2], true).is_err()
-        );
+        assert!(t.say("pocket-robot", "knock-out", 580.5, [0.0, 0.5], true).unwrap().is_some());
+        assert!(t.say("pocket-robot", "nothing", 900.0, [0.0, 0.5], true).unwrap().is_none() && t.say("nobody", "x", 0.0, [0.0; 2], true).is_err());
     }
 }

@@ -13,17 +13,12 @@ pub struct Face {
 impl Face {
     pub fn new(game: Shipped) -> Result<Self, String> {
         let icon = icon(&game.root, &game.project)?;
-        Ok(Self {
-            game,
-            icon,
-            picture: None,
-        })
+        Ok(Self { game, icon, picture: None })
     }
 
     /// An exported game has its icon in the program. While trying it out, the window gets it from here.
     pub fn dress(&self, window: &winit::window::Window) {
-        let small =
-            image::imageops::resize(&self.icon, 64, 64, image::imageops::FilterType::Lanczos3);
+        let small = image::imageops::resize(&self.icon, 64, 64, image::imageops::FilterType::Lanczos3);
         if let Ok(i) = winit::window::Icon::from_rgba(small.into_raw(), 64, 64) {
             window.set_window_icon(Some(i.clone()));
             #[cfg(windows)]
@@ -34,19 +29,10 @@ impl Face {
     fn picture(&mut self, ui: &Ui, r: Rect) {
         let i = &self.icon;
         let t = self.picture.get_or_insert_with(|| {
-            let c = egui::ColorImage::from_rgba_unmultiplied(
-                [i.width() as usize, i.height() as usize],
-                i.as_raw(),
-            );
-            ui.ctx()
-                .load_texture("game icon", c, egui::TextureOptions::LINEAR)
+            let c = egui::ColorImage::from_rgba_unmultiplied([i.width() as usize, i.height() as usize], i.as_raw());
+            ui.ctx().load_texture("game icon", c, egui::TextureOptions::LINEAR)
         });
-        ui.painter().image(
-            t.id(),
-            r,
-            Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
-            Color32::WHITE,
-        );
+        ui.painter().image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
     }
 
     /// While the graphics card gets ready.
@@ -58,24 +44,9 @@ impl Face {
         let [r, g, b] = self.game.project.color.0;
         look::glow(&p, at, 320.0, Color32::from_rgb(r, g, b), 0.22);
         self.picture(ui, Rect::from_center_size(at, Vec2::splat(128.0)));
-        look::text(
-            &p,
-            pos2(at.x, at.y + 104.0),
-            Align2::CENTER_CENTER,
-            &self.game.project.name,
-            26.0,
-            600.0,
-            DARK.ink,
-        );
+        look::text(&p, pos2(at.x, at.y + 104.0), Align2::CENTER_CENTER, &self.game.project.name, 26.0, 600.0, DARK.ink);
         let time = ui.input(|i| i.time);
-        look::arc(
-            &p,
-            pos2(at.x, at.y + 156.0),
-            11.0,
-            (time * 0.9).fract() as f32,
-            0.7,
-            Stroke::new(2.5, Color32::from_gray(0xa9)),
-        );
+        look::arc(&p, pos2(at.x, at.y + 156.0), 11.0, (time * 0.9).fract() as f32, 0.7, Stroke::new(2.5, Color32::from_gray(0xa9)));
         ui.ctx().request_repaint();
     }
 }

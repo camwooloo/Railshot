@@ -36,58 +36,10 @@ macro_rules! ready {
 }
 
 /// Pieces that come with the engine. One of the project's own with the same name takes the place of one.
-pub const READY: &[Ready] = ready!(
-    "bullet-hit",
-    "bullet-metal",
-    "charge-beep",
-    "charge-set",
-    "charge-stopped",
-    "dash",
-    "dry-click",
-    "ember-ruins",
-    "explosion",
-    "fire-burst",
-    "flash-burst",
-    "head-hit",
-    "heavy-impact",
-    "hit-mark",
-    "knife-swing",
-    "knock-out",
-    "level-up",
-    "magic-blast",
-    "magic-charge",
-    "pickup",
-    "portal",
-    "quiet-village",
-    "reload-bolt",
-    "reload-in",
-    "reload-out",
-    "robot-happy",
-    "robot-hello",
-    "robot-no",
-    "robot-sad",
-    "robot-think",
-    "robot-yes",
-    "round-lost",
-    "round-start",
-    "round-won",
-    "shield-break",
-    "shot-heavy",
-    "shot-machine",
-    "shot-marksman",
-    "shot-pistol",
-    "shot-rifle",
-    "shot-shotgun",
-    "shot-smg",
-    "shot-sniper",
-    "smoke-pop",
-    "thunder",
-    "ui-back",
-    "ui-confirm",
-    "ui-tap"
-);
+pub const READY: &[Ready] = ready!("bullet-hit", "bullet-metal", "charge-beep", "charge-set", "charge-stopped", "dash", "dry-click", "ember-ruins", "explosion", "fire-burst", "flash-burst", "head-hit", "heavy-impact", "hit-mark", "knife-swing", "knock-out", "level-up", "magic-blast", "magic-charge", "pickup", "portal", "quiet-village", "reload-bolt", "reload-in", "reload-out", "robot-happy", "robot-hello", "robot-no", "robot-sad", "robot-think", "robot-yes", "round-lost", "round-start", "round-won", "shield-break", "shot-heavy", "shot-machine", "shot-marksman", "shot-pistol", "shot-rifle", "shot-shotgun", "shot-smg", "shot-sniper", "smoke-pop", "thunder", "ui-back", "ui-confirm", "ui-tap");
 
 impl Ready {
+
     pub fn piece(&self) -> Result<Piece, String> {
         piece::read(&serde_json::from_str(self.source).map_err(|e| format!("{}: {e}", self.name))?)
     }
@@ -99,15 +51,9 @@ pub fn ready(name: &str) -> Option<&'static Ready> {
 
 /// The project's own pieces.
 pub fn own(folder: &Path) -> Vec<String> {
-    let files = std::fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|f| f.path());
-    let mut all: Vec<String> = files
-        .filter(|p| p.extension().is_some_and(|e| e == "json"))
-        .filter_map(|p| Some(p.file_stem()?.to_str()?.to_string()))
-        .collect();
+    let files = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|f| f.path());
+    let mut all: Vec<String> =
+        files.filter(|p| p.extension().is_some_and(|e| e == "json")).filter_map(|p| Some(p.file_stem()?.to_str()?.to_string())).collect();
     all.sort();
     all
 }
@@ -122,38 +68,16 @@ pub fn names(folder: &Path) -> Vec<String> {
 }
 
 /// The names among `known` that a scene is sure to use, or that one of its scripts mentions. Music comes first.
-pub fn needed(
-    scene: &crate::scene::Scene,
-    scripts: &Path,
-    known: &std::collections::HashSet<String>,
-    effects: &crate::vfx::Store,
-) -> Vec<String> {
+pub fn needed(scene: &crate::scene::Scene, scripts: &Path, known: &std::collections::HashSet<String>, effects: &crate::vfx::Store) -> Vec<String> {
     let mut all = vec![scene.sound.music.clone(), scene.sound.ambience.clone()];
     let of_effect = |name: &str| effects.get(name).map(|e| e.sound.clone());
-    all.extend(
-        scene
-            .objects
-            .iter()
-            .filter_map(|o| of_effect(o.effect.as_deref()?)),
-    );
-    let mut used: Vec<&String> = scene
-        .scripts
-        .iter()
-        .chain(scene.objects.iter().filter_map(|o| o.script.as_ref()))
-        .collect();
+    all.extend(scene.objects.iter().filter_map(|o| of_effect(o.effect.as_deref()?)));
+    let mut used: Vec<&String> = scene.scripts.iter().chain(scene.objects.iter().filter_map(|o| o.script.as_ref())).collect();
     used.sort();
     used.dedup();
-    for source in used
-        .into_iter()
-        .filter_map(|s| crate::script::source(scripts, s).ok())
-    {
+    for source in used.into_iter().filter_map(|s| crate::script::source(scripts, s).ok()) {
         // Every second part between quotation marks is a text. Names in other places do no harm.
-        all.extend(
-            source
-                .split(['"', '\''])
-                .filter(|t| known.contains(*t))
-                .map(String::from),
-        );
+        all.extend(source.split(['"', '\'']).filter(|t| known.contains(*t)).map(String::from));
         all.extend(source.split(['"', '\'']).filter_map(of_effect));
     }
     let mut once = std::collections::HashSet::new();
@@ -169,9 +93,7 @@ pub fn load(folder: &Path, name: &str) -> Result<Piece, String> {
         let v = serde_json::from_str(&text).map_err(|e| format!("sounds/{name}.json: {e}"))?;
         return piece::read(&v).map_err(|e| format!("sounds/{name}.json: {e}"));
     }
-    ready(name)
-        .ok_or_else(|| format!("there is no piece '{name}'"))?
-        .piece()
+    ready(name).ok_or_else(|| format!("there is no piece '{name}'"))?.piece()
 }
 
 pub fn save(folder: &Path, name: &str, piece: &Piece) -> Result<(), String> {
@@ -207,13 +129,7 @@ fn text(v: &Value) -> String {
             // Notes, several on a line.
             Value::Array(a) if a.iter().all(|x| x.is_array() && flat(x)) => {
                 for (i, x) in a.iter().enumerate() {
-                    let head = if i == 0 {
-                        format!("[\n{pad}")
-                    } else if i % 6 == 0 {
-                        format!(",\n{pad}")
-                    } else {
-                        ", ".into()
-                    };
+                    let head = if i == 0 { format!("[\n{pad}") } else if i % 6 == 0 { format!(",\n{pad}") } else { ", ".into() };
                     out.push_str(&head);
                     out.push_str(&x.to_string());
                 }
@@ -255,19 +171,10 @@ pub fn export(root: &Path, name: &str) -> Result<Value, String> {
     let took = began.elapsed().as_secs_f32();
     for v in 1..piece.versions {
         let more = mix::render(&piece, v, &samples, cores());
-        std::fs::write(
-            folder.join(format!("{name}-{}.wav", v + 1)),
-            measure::wav(&more.data),
-        )
-        .map_err(|e| e.to_string())?;
+        std::fs::write(folder.join(format!("{name}-{}.wav", v + 1)), measure::wav(&more.data)).map_err(|e| e.to_string())?;
     }
-    std::fs::write(folder.join(format!("{name}.wav")), measure::wav(&done.data))
-        .map_err(|e| e.to_string())?;
-    std::fs::write(
-        folder.join(format!("{name}.png")),
-        desk::png(&piece, &done)?,
-    )
-    .map_err(|e| e.to_string())?;
+    std::fs::write(folder.join(format!("{name}.wav")), measure::wav(&done.data)).map_err(|e| e.to_string())?;
+    std::fs::write(folder.join(format!("{name}.png")), desk::png(&piece, &done)?).map_err(|e| e.to_string())?;
     let mut v = measure::report(&piece, &done);
     v["worked_out_in_seconds"] = json!((took * 1000.0).round() / 1000.0);
     v["saved_as"] = json!(format!("reports/{name}.wav"));
@@ -291,25 +198,12 @@ mod tests {
             assert!(p.about.len() > 10, "{}", r.name);
             let done = mix::render(&Arc::new(p.clone()), 0, &Default::default(), cores());
             let report = measure::report(&p, &done);
-            assert!(
-                done.data.iter().flatten().all(|v| v.is_finite()),
-                "{}",
-                r.name
-            );
+            assert!(done.data.iter().flatten().all(|v| v.is_finite()), "{}", r.name);
             assert_eq!(report["warnings"], json!([]), "{}: {report}", r.name);
-            assert!(
-                (report["loudness_lufs"].as_f64().unwrap() - p.loudness as f64).abs() < 2.0,
-                "{}: {report}",
-                r.name
-            );
+            assert!((report["loudness_lufs"].as_f64().unwrap() - p.loudness as f64).abs() < 2.0, "{}: {report}", r.name);
             // Reading what was written gives the same piece.
             let text = text(&tidy(json!(p)));
-            assert_eq!(
-                piece::read(&serde_json::from_str(&text).unwrap()).unwrap(),
-                p,
-                "{}",
-                r.name
-            );
+            assert_eq!(piece::read(&serde_json::from_str(&text).unwrap()).unwrap(), p, "{}", r.name);
         }
     }
 
@@ -328,13 +222,7 @@ mod tests {
         let a = mix::render(&p, 0, &Default::default(), 1);
         let b = mix::render(&p, 0, &Default::default(), 4);
         assert_eq!(a.data.len(), b.data.len());
-        assert!(
-            a.data
-                .iter()
-                .flatten()
-                .zip(b.data.iter().flatten())
-                .all(|(x, y)| (x - y).abs() < 1e-4)
-        );
+        assert!(a.data.iter().flatten().zip(b.data.iter().flatten()).all(|(x, y)| (x - y).abs() < 1e-4));
         assert!((measure::loudness(&a.data) + 18.0).abs() < 1.5);
         let other = mix::render(&p, 1, &Default::default(), 1);
         assert_ne!(other.data, a.data);
@@ -345,24 +233,16 @@ mod tests {
         let done = mix::render(&Arc::new(small(true)), 0, &Default::default(), 2);
         assert_eq!(done.data.len(), 96_000);
         let jump = |a: [f32; 2], b: [f32; 2]| (a[0] - b[0]).abs().max((a[1] - b[1]).abs());
-        let usual = done
-            .data
-            .windows(2)
-            .map(|w| jump(w[0], w[1]))
-            .fold(0.0, f32::max);
+        let usual = done.data.windows(2).map(|w| jump(w[0], w[1])).fold(0.0, f32::max);
         assert!(jump(done.data[95_999], done.data[0]) <= usual);
     }
 
     #[test]
     fn pieces_are_kept_in_files() {
-        let folder =
-            std::env::temp_dir().join(format!("railshot-piece-files-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("railshot-piece-files-{}", std::process::id()));
         let p = small(true);
         save(&folder, "tune", &p).unwrap();
-        assert_eq!(
-            (own(&folder), load(&folder, "tune").unwrap()),
-            (vec!["tune".to_string()], p)
-        );
+        assert_eq!((own(&folder), load(&folder, "tune").unwrap()), (vec!["tune".to_string()], p));
         assert!(load(&folder, "../tune").is_err() && load(&folder, "nothing").is_err());
         std::fs::remove_dir_all(&folder).unwrap();
     }

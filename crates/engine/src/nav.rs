@@ -7,9 +7,7 @@
 use crate::scene::Shape;
 use crate::world::{PLAYER, STEP, World};
 use glam::{Quat, Vec3};
-use rapier3d::prelude::{
-    Collider, ColliderHandle, PhysicsWorld, Pose, QueryFilter, Ray, SharedShape,
-};
+use rapier3d::prelude::{Collider, ColliderHandle, PhysicsWorld, Pose, QueryFilter, Ray, SharedShape};
 use std::cell::Cell;
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet, VecDeque};
 
@@ -55,58 +53,28 @@ struct Grid {
 type Soft = HashSet<u128>;
 
 fn hard(soft: &Soft) -> impl Fn(ColliderHandle, &Collider) -> bool + '_ {
-    move |_, c| {
-        c.user_data != PLAYER
-            && c.collision_groups().memberships != crate::limp::groups().memberships
-            && !soft.contains(&c.user_data)
-    }
+    move |_, c| c.user_data != PLAYER && c.collision_groups().memberships != crate::limp::groups().memberships && !soft.contains(&c.user_data)
 }
 
 impl Grid {
     fn new(room: Room) -> Self {
         // A little slimmer than they are, so that doors and gaps between things aren't missed.
         let radius = room.radius * 0.92;
-        let (low, high) = (
-            STEP_UP + radius,
-            (room.height - radius).max(STEP_UP + radius + 0.01),
-        );
+        let (low, high) = (STEP_UP + radius, (room.height - radius).max(STEP_UP + radius + 0.01));
         let body = SharedShape::capsule(Vec3::Y * low, Vec3::Y * high, radius);
-        Self {
-            room,
-            cell: room.radius.clamp(0.3, 0.7),
-            body,
-            columns: HashMap::new(),
-        }
+        Self { room, cell: room.radius.clamp(0.3, 0.7), body, columns: HashMap::new() }
     }
     fn of(&self, at: Vec3) -> (i32, i32) {
-        (
-            (at.x / self.cell).floor() as i32,
-            (at.z / self.cell).floor() as i32,
-        )
+        ((at.x / self.cell).floor() as i32, (at.z / self.cell).floor() as i32)
     }
     fn middle(&self, (x, z): (i32, i32), y: f32) -> Vec3 {
-        Vec3::new(
-            (x as f32 + 0.5) * self.cell,
-            y,
-            (z as f32 + 0.5) * self.cell,
-        )
+        Vec3::new((x as f32 + 0.5) * self.cell, y, (z as f32 + 0.5) * self.cell)
     }
 
     /// The height of the ground in a square for somebody whose feet are at `y`. Nothing where nobody can stand.
-    fn floor(
-        &mut self,
-        physics: &PhysicsWorld,
-        soft: &Soft,
-        at: (i32, i32),
-        y: f32,
-        looked: &Cell<usize>,
-    ) -> Option<f32> {
+    fn floor(&mut self, physics: &PhysicsWorld, soft: &Soft, at: (i32, i32), y: f32, looked: &Cell<usize>) -> Option<f32> {
         let from = y + STEP_UP + 0.05;
-        if let Some(f) = self
-            .columns
-            .get(&at)
-            .and_then(|c| c.iter().find(|f| f.low <= from && from <= f.from))
-        {
+        if let Some(f) = self.columns.get(&at).and_then(|c| c.iter().find(|f| f.low <= from && from <= f.from)) {
             return f.stand.then_some(f.low);
         }
         looked.set(looked.get() + 1);
@@ -114,40 +82,20 @@ impl Grid {
         let test = hard(soft);
         let filter = QueryFilter::default().predicate(&test);
         let far = STEP_UP + 0.05 + DROP + 0.5;
-        let f = match physics.cast_ray_and_get_normal(
-            &Ray::new(middle, Vec3::NEG_Y),
-            far,
-            true,
-            filter,
-        ) {
-            None => Floor {
-                from,
-                low: from - far,
-                stand: false,
-            },
+        let f = match physics.cast_ray_and_get_normal(&Ray::new(middle, Vec3::NEG_Y), far, true, filter) {
+            None => Floor { from, low: from - far, stand: false },
             // It begins inside of something.
-            Some((_, h)) if h.time_of_impact <= 0.0 => Floor {
-                from,
-                low: from,
-                stand: false,
-            },
+            Some((_, h)) if h.time_of_impact <= 0.0 => Floor { from, low: from, stand: false },
             Some((_, h)) => {
                 let low = from - h.time_of_impact;
                 let feet = Pose::from_parts(Vec3::new(middle.x, low, middle.z), Quat::IDENTITY);
-                let stand = h.normal.y.abs() > STEEP
-                    && physics
-                        .intersect_shape(feet, &*self.body, filter)
-                        .next()
-                        .is_none();
+                let stand = h.normal.y.abs() > STEEP && physics.intersect_shape(feet, &*self.body, filter).next().is_none();
                 Floor { from, low, stand }
             }
         };
         let known = self.columns.entry(at).or_default();
         // The same floor, seen from higher up.
-        match known
-            .iter_mut()
-            .find(|k| (k.low - f.low).abs() < 1e-3 && k.stand == f.stand)
-        {
+        match known.iter_mut().find(|k| (k.low - f.low).abs() < 1e-3 && k.stand == f.stand) {
             Some(k) => k.from = k.from.max(f.from),
             None => known.push(f),
         }
@@ -155,20 +103,11 @@ impl Grid {
     }
 
     /// The nearest square where somebody can stand.
-    fn near(
-        &mut self,
-        physics: &PhysicsWorld,
-        soft: &Soft,
-        at: Vec3,
-        looked: &Cell<usize>,
-    ) -> Option<Key> {
+    fn near(&mut self, physics: &PhysicsWorld, soft: &Soft, at: Vec3, looked: &Cell<usize>) -> Option<Key> {
         let (x, z) = self.of(at);
         let mut best: Option<(f32, Key)> = None;
         for ring in 0..=4i32 {
-            for (dx, dz) in (-ring..=ring)
-                .flat_map(|a| (-ring..=ring).map(move |b| (a, b)))
-                .filter(|(a, b)| a.abs().max(b.abs()) == ring)
-            {
+            for (dx, dz) in (-ring..=ring).flat_map(|a| (-ring..=ring).map(move |b| (a, b))).filter(|(a, b)| a.abs().max(b.abs()) == ring) {
                 let c = (x + dx, z + dz);
                 if let Some(y) = self.floor(physics, soft, c, at.y, looked) {
                     let far = self.middle(c, y).distance(at);
@@ -186,15 +125,7 @@ impl Grid {
 
     /// Whether somebody can walk straight from one place to the other. With `free` there is also room on both sides,
     /// so that nobody brushes along a wall and gets caught on a stone.
-    fn straight(
-        &mut self,
-        physics: &PhysicsWorld,
-        soft: &Soft,
-        from: Vec3,
-        to: Vec3,
-        free: bool,
-        looked: &Cell<usize>,
-    ) -> bool {
+    fn straight(&mut self, physics: &PhysicsWorld, soft: &Soft, from: Vec3, to: Vec3, free: bool, looked: &Cell<usize>) -> bool {
         let way = Vec3::new(to.x - from.x, 0.0, to.z - from.z);
         let n = (way.length() / (self.cell * 0.5)).ceil().max(1.0) as usize;
         let side = Vec3::new(-way.z, 0.0, way.x).normalize_or_zero() * self.cell;
@@ -212,11 +143,8 @@ impl Grid {
                 _ => return false,
             }
             if free {
-                let [a, b] =
-                    [side, -side].map(|s| self.floor(physics, soft, self.of(place + s), y, looked));
-                let (Some(a), Some(b)) = (a, b) else {
-                    return false;
-                };
+                let [a, b] = [side, -side].map(|s| self.floor(physics, soft, self.of(place + s), y, looked));
+                let (Some(a), Some(b)) = (a, b) else { return false };
                 if (a + b - 2.0 * y).abs() > BUMP || (y - before - rise).abs() > BUMP {
                     return false;
                 }
@@ -231,8 +159,7 @@ impl Grid {
         let (a, b) = (self.of(low - more), self.of(high + more));
         let (wide, long) = ((b.0 - a.0 + 1) as usize, (b.1 - a.1 + 1) as usize);
         if wide.saturating_mul(long) > self.columns.len() {
-            self.columns
-                .retain(|c, _| c.0 < a.0 || c.0 > b.0 || c.1 < a.1 || c.1 > b.1);
+            self.columns.retain(|c, _| c.0 < a.0 || c.0 > b.0 || c.1 < a.1 || c.1 > b.1);
         } else {
             for x in a.0..=b.0 {
                 for z in a.1..=b.1 {
@@ -271,8 +198,7 @@ impl PartialOrd for Next {
 impl Ord for Next {
     /// The cheapest comes first.
     fn cmp(&self, o: &Self) -> std::cmp::Ordering {
-        o.0.total_cmp(&self.0)
-            .then_with(|| (o.1.0, o.1.1, o.1.2).cmp(&(self.1.0, self.1.1, self.1.2)))
+        o.0.total_cmp(&self.0).then_with(|| (o.1.0, o.1.1, o.1.2).cmp(&(self.1.0, self.1.1, self.1.2)))
     }
 }
 
@@ -287,10 +213,7 @@ pub struct Way {
 
 impl Way {
     pub fn length(&self, from: Vec3) -> f32 {
-        self.points
-            .iter()
-            .fold((0.0, from), |(sum, last), p| (sum + last.distance(*p), *p))
-            .0
+        self.points.iter().fold((0.0, from), |(sum, last), p| (sum + last.distance(*p), *p)).0
     }
 }
 
@@ -305,47 +228,15 @@ struct Search {
     steps: usize,
 }
 
-const AROUND: [(i32, i32); 8] = [
-    (1, 0),
-    (0, 1),
-    (-1, 0),
-    (0, -1),
-    (1, 1),
-    (-1, 1),
-    (-1, -1),
-    (1, -1),
-];
+const AROUND: [(i32, i32); 8] = [(1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (-1, -1), (1, -1)];
 
 impl Search {
-    fn new(
-        grid: &mut Grid,
-        physics: &PhysicsWorld,
-        soft: &Soft,
-        from: Vec3,
-        to: Vec3,
-        looked: &Cell<usize>,
-    ) -> Option<Self> {
+    fn new(grid: &mut Grid, physics: &PhysicsWorld, soft: &Soft, from: Vec3, to: Vec3, looked: &Cell<usize>) -> Option<Self> {
         let first = grid.near(physics, soft, from, looked)?;
         let goal = grid.near(physics, soft, to, looked);
         let y = grid.floor(physics, soft, (first.0, first.1), from.y, looked)?;
-        let mut s = Self {
-            from,
-            to,
-            goal,
-            open: BinaryHeap::new(),
-            seen: HashMap::new(),
-            nearest: (f32::MAX, first),
-            steps: 0,
-        };
-        s.seen.insert(
-            first,
-            Seen {
-                cost: 0.0,
-                y,
-                before: first,
-                done: false,
-            },
-        );
+        let mut s = Self { from, to, goal, open: BinaryHeap::new(), seen: HashMap::new(), nearest: (f32::MAX, first), steps: 0 };
+        s.seen.insert(first, Seen { cost: 0.0, y, before: first, done: false });
         s.open.push(Next(0.0, first));
         Some(s)
     }
@@ -357,19 +248,10 @@ impl Search {
     }
 
     /// Go on until the way is found or `looked` is too much for this step.
-    fn go_on(
-        &mut self,
-        grid: &mut Grid,
-        physics: &PhysicsWorld,
-        soft: &Soft,
-        looked: &Cell<usize>,
-        budget: usize,
-    ) -> Option<Way> {
+    fn go_on(&mut self, grid: &mut Grid, physics: &PhysicsWorld, soft: &Soft, looked: &Cell<usize>, budget: usize) -> Option<Way> {
         let (began, mut easy) = (self.steps, 0);
         while let Some(Next(_, key)) = self.open.pop() {
-            let Some(s) = self.seen.get_mut(&key) else {
-                continue;
-            };
+            let Some(s) = self.seen.get_mut(&key) else { continue };
             if s.done {
                 continue;
             }
@@ -386,57 +268,25 @@ impl Search {
             }
             let mut open = [false; 8];
             // Beside a wall or a stone every step costs more, so that a way keeps some distance where there is room.
-            let [a, b, c, d] = [0, 1, 2, 3].map(|i| {
-                grid.floor(
-                    physics,
-                    soft,
-                    (key.0 + AROUND[i].0, key.1 + AROUND[i].1),
-                    y,
-                    looked,
-                )
-                .unwrap_or(f32::MAX)
-            });
-            let close = if (a + c - 2.0 * y).abs().max((b + d - 2.0 * y).abs()) > BUMP {
-                grid.cell * 0.8
-            } else {
-                0.0
-            };
+            let [a, b, c, d] = [0, 1, 2, 3].map(|i| grid.floor(physics, soft, (key.0 + AROUND[i].0, key.1 + AROUND[i].1), y, looked).unwrap_or(f32::MAX));
+            let close = if (a + c - 2.0 * y).abs().max((b + d - 2.0 * y).abs()) > BUMP { grid.cell * 0.8 } else { 0.0 };
             for (i, (dx, dz)) in AROUND.into_iter().enumerate() {
                 // Never around a corner that the shoulders would touch.
                 if i >= 4 && !(open[i - 4] && open[(i - 3) % 4]) {
                     continue;
                 }
                 let at = (key.0 + dx, key.1 + dz);
-                let Some(f) = grid.floor(physics, soft, at, y, looked) else {
-                    continue;
-                };
+                let Some(f) = grid.floor(physics, soft, at, y, looked) else { continue };
                 let up = f - y;
                 if !(-DROP..=STEP_UP).contains(&up) {
                     continue;
                 }
                 open[i] = up >= -STEP_UP;
                 let next = Key::of(at, f);
-                let price = cost
-                    + grid.cell * if i < 4 { 1.0 } else { 1.414 }
-                    + up.abs() * 0.5
-                    + if up < -STEP_UP { 2.5 } else { 0.0 }
-                    + close;
-                if self
-                    .seen
-                    .get(&next)
-                    .is_none_or(|s| price < s.cost - 1e-4 && !s.done)
-                {
-                    self.seen.insert(
-                        next,
-                        Seen {
-                            cost: price,
-                            y: f,
-                            before: key,
-                            done: false,
-                        },
-                    );
-                    self.open
-                        .push(Next(price + self.left(grid, at, f) * 1.15, next));
+                let price = cost + grid.cell * if i < 4 { 1.0 } else { 1.414 } + up.abs() * 0.5 + if up < -STEP_UP { 2.5 } else { 0.0 } + close;
+                if self.seen.get(&next).is_none_or(|s| price < s.cost - 1e-4 && !s.done) {
+                    self.seen.insert(next, Seen { cost: price, y: f, before: key, done: false });
+                    self.open.push(Next(price + self.left(grid, at, f) * 1.15, next));
                 }
             }
             if self.steps > LONGEST {
@@ -452,15 +302,7 @@ impl Search {
     }
 
     /// Back from the end to the start, and then with as few turns as possible.
-    fn finish(
-        &self,
-        grid: &mut Grid,
-        physics: &PhysicsWorld,
-        soft: &Soft,
-        end: Key,
-        whole: bool,
-        looked: &Cell<usize>,
-    ) -> Way {
+    fn finish(&self, grid: &mut Grid, physics: &PhysicsWorld, soft: &Soft, end: Key, whole: bool, looked: &Cell<usize>) -> Way {
         let mut all = vec![];
         let mut k = end;
         while let Some(s) = self.seen.get(&k) {
@@ -480,14 +322,8 @@ impl Search {
         }
         while i + 1 < all.len() {
             // With room on both sides if there is any, and otherwise only a short piece at once.
-            let far = [64, 32, 16, 8, 4, 2]
-                .into_iter()
-                .map(|f| (f, true))
-                .chain([4, 2].into_iter().map(|f| (f, false)));
-            let to = far
-                .map(|(f, free)| ((i + f).min(all.len() - 1), free))
-                .find(|(to, free)| grid.straight(physics, soft, at, all[*to], *free, looked))
-                .map_or(i + 1, |f| f.0);
+            let far = [64, 32, 16, 8, 4, 2].into_iter().map(|f| (f, true)).chain([4, 2].into_iter().map(|f| (f, false)));
+            let to = far.map(|(f, free)| ((i + f).min(all.len() - 1), free)).find(|(to, free)| grid.straight(physics, soft, at, all[*to], *free, looked)).map_or(i + 1, |f| f.0);
             (i, at) = (to, all[to]);
             points.push(at);
         }
@@ -569,17 +405,11 @@ impl Nav {
     fn grid(grids: &mut Vec<Grid>, room: Room) -> &mut Grid {
         // A few sizes are enough, so that people of nearly the same size share what they know.
         let to = |v: f32, by: f32| ((v / by).round() * by).max(by);
-        let room = Room {
-            radius: to(room.radius, 0.05).clamp(0.2, 3.0),
-            height: to(room.height, 0.25),
-        };
-        let i = grids
-            .iter()
-            .position(|g| g.room == room)
-            .unwrap_or_else(|| {
-                grids.push(Grid::new(room));
-                grids.len() - 1
-            });
+        let room = Room { radius: to(room.radius, 0.05).clamp(0.2, 3.0), height: to(room.height, 0.25) };
+        let i = grids.iter().position(|g| g.room == room).unwrap_or_else(|| {
+            grids.push(Grid::new(room));
+            grids.len() - 1
+        });
         &mut grids[i]
     }
     fn active(&self) -> bool {
@@ -663,28 +493,14 @@ impl World {
         let h = o.scale() * 0.5;
         let thin = h.x.min(h.z);
         // As wide as the physical side of characters, whose arms are spread out in the file.
-        let radius = if self.library.rig(o).is_some() {
-            thin.max(h.y * 0.25).min(h.y)
-        } else {
-            h.x.max(h.z)
-        };
-        Some(Room {
-            radius: radius.clamp(0.15, 3.0),
-            height: self.tall(id)?,
-        })
+        let radius = if self.library.rig(o).is_some() { thin.max(h.y * 0.25).min(h.y) } else { h.x.max(h.z) };
+        Some(Room { radius: radius.clamp(0.15, 3.0), height: self.tall(id)? })
     }
 
     /// From the feet to the top of the head. The box of a figure has some air above it, for horns and crowns.
     pub fn tall(&self, id: u32) -> Option<f32> {
         let o = self.object(id)?;
-        Some(
-            o.size[1]
-                * if self.library.rig(o).is_some() {
-                    0.84
-                } else {
-                    1.0
-                },
-        )
+        Some(o.size[1] * if self.library.rig(o).is_some() { 0.84 } else { 1.0 })
     }
 
     /// Where an object stands.
@@ -716,22 +532,8 @@ impl World {
             let space = self.space_of(id);
             self.nav.change(space);
             let new = Walker {
-                room,
-                goal: None,
-                state: State::Arrived,
-                speed: 2.5,
-                near: 0.3,
-                watch: None,
-                way: Way::default(),
-                meant: Vec3::ZERO,
-                searching: false,
-                again: 0.0,
-                velocity: Vec3::ZERO,
-                push: Vec3::ZERO,
-                fall: 0.0,
-                blocked: 0.0,
-                tries: 0,
-                seen_changes: 0,
+                room, goal: None, state: State::Arrived, speed: 2.5, near: 0.3, watch: None, way: Way::default(), meant: Vec3::ZERO, searching: false, again: 0.0,
+                velocity: Vec3::ZERO, push: Vec3::ZERO, fall: 0.0, blocked: 0.0, tries: 0, seen_changes: 0,
             };
             self.nav.walkers.insert(id, new);
         }
@@ -766,11 +568,8 @@ impl World {
     pub fn find_way(&mut self, room: Room, from: Vec3, to: Vec3) -> Way {
         let nav = &mut self.nav;
         let (grid, looked) = (Nav::grid(&mut nav.grids, room), Cell::new(0));
-        let Some(mut s) = Search::new(grid, &self.physics, &nav.soft, from, to, &looked) else {
-            return Way::default();
-        };
-        s.go_on(grid, &self.physics, &nav.soft, &looked, usize::MAX)
-            .unwrap_or_default()
+        let Some(mut s) = Search::new(grid, &self.physics, &nav.soft, from, to, &looked) else { return Way::default() };
+        s.go_on(grid, &self.physics, &nav.soft, &looked, usize::MAX).unwrap_or_default()
     }
 
     /// Whether nothing stands between two places. Those who walk, and what can't be seen, don't count.
@@ -780,12 +579,7 @@ impl World {
     fn clear_but(&self, from: Vec3, to: Vec3, except: [u32; 2]) -> bool {
         let way = to - from;
         let skip = |d: u128| {
-            d == PLAYER
-                || except.iter().any(|e| d == *e as u128)
-                || u32::try_from(d).is_ok_and(|id| {
-                    self.nav.walkers.contains_key(&id)
-                        || self.object(id).is_some_and(|o| !o.visible)
-                })
+            d == PLAYER || except.iter().any(|e| d == *e as u128) || u32::try_from(d).is_ok_and(|id| self.nav.walkers.contains_key(&id) || self.object(id).is_some_and(|o| !o.visible))
         };
         way.length() < 0.01 || self.ray(from, way, way.length() - 0.02, skip).is_none()
     }
@@ -800,15 +594,11 @@ impl World {
             return false;
         }
         let ahead = flat(turn * front(o.shape)).normalize_or(Vec3::Z);
-        if angle < 360.0
-            && flat(way).normalize_or(ahead).dot(ahead) < (angle.to_radians() * 0.5).cos()
-        {
+        if angle < 360.0 && flat(way).normalize_or(ahead).dot(ahead) < (angle.to_radians() * 0.5).cos() {
             return false;
         }
         // Head or middle. Somebody who ducks behind a low wall is hidden.
-        [0.88, 0.5]
-            .iter()
-            .any(|up| self.clear_but(eyes, to + Vec3::Y * tall * *up, [id, except]))
+        [0.88, 0.5].iter().any(|up| self.clear_but(eyes, to + Vec3::Y * tall * *up, [id, except]))
     }
 
     /// A place nearby that `threat` can't see, with one beside it from which they can be seen.
@@ -817,16 +607,7 @@ impl World {
         let looked = Cell::new(0);
         let eyes = threat + Vec3::Y * 1.6;
         let (chest, head) = (Vec3::Y * room.height * 0.45, Vec3::Y * room.height * 0.9);
-        let taken: Vec<Vec3> = self
-            .nav
-            .walkers
-            .iter()
-            .filter(|(w, _)| **w != id)
-            .filter_map(|(w, a)| match a.goal {
-                Some(Goal::Place(p)) => Some(p),
-                _ => self.feet_of(*w),
-            })
-            .collect();
+        let taken: Vec<Vec3> = self.nav.walkers.iter().filter(|(w, _)| **w != id).filter_map(|(w, a)| match a.goal { Some(Goal::Place(p)) => Some(p), _ => self.feet_of(*w) }).collect();
         let mut spots = vec![];
         for ring in 0..5 {
             let r = far * (0.15 + 0.2 * ring as f32);
@@ -839,14 +620,7 @@ impl World {
                     continue;
                 }
                 // Near, and not past whoever they hide from.
-                let price = r
-                    + (6.0 - gap).max(0.0) * 1.5
-                    + flat(at - feet)
-                        .normalize_or_zero()
-                        .dot(flat(threat - feet).normalize_or_zero())
-                        .max(0.0)
-                        * r
-                        * 0.6;
+                let price = r + (6.0 - gap).max(0.0) * 1.5 + flat(at - feet).normalize_or_zero().dot(flat(threat - feet).normalize_or_zero()).max(0.0) * r * 0.6;
                 spots.push((price, at));
             }
         }
@@ -854,9 +628,7 @@ impl World {
         for (_, at) in spots {
             let nav = &mut self.nav;
             let grid = Nav::grid(&mut nav.grids, room);
-            let Some(y) = grid.floor(&self.physics, &nav.soft, grid.of(at), feet.y, &looked) else {
-                continue;
-            };
+            let Some(y) = grid.floor(&self.physics, &nav.soft, grid.of(at), feet.y, &looked) else { continue };
             let hide = grid.middle(grid.of(at), y);
             if self.clear(eyes, hide + chest, id) || self.clear(eyes, hide + head, id) {
                 continue;
@@ -866,9 +638,7 @@ impl World {
                 let peek = hide + side * by;
                 let nav = &mut self.nav;
                 let grid = Nav::grid(&mut nav.grids, room);
-                if grid.straight(&self.physics, &nav.soft, hide, peek, false, &looked)
-                    && self.clear(eyes, peek + chest, id)
-                {
+                if grid.straight(&self.physics, &nav.soft, hide, peek, false, &looked) && self.clear(eyes, peek + chest, id) {
                     return Some(Cover { hide, peek });
                 }
             }
@@ -885,30 +655,10 @@ impl World {
         let looked = Cell::new(0);
         self.search(&mut nav, &looked);
         // Who is far away in an open world sleeps, along with the floors around them.
-        let places: Vec<(u32, Vec3, f32, Vec3)> = nav
-            .walkers
-            .iter()
-            .filter(|(id, _)| self.object(**id).is_some_and(|o| !o.asleep))
-            .filter_map(|(id, w)| Some((*id, self.feet_of(*id)?, w.room.radius, w.velocity)))
-            .collect();
+        let places: Vec<(u32, Vec3, f32, Vec3)> = nav.walkers.iter().filter(|(id, _)| self.object(**id).is_some_and(|o| !o.asleep)).filter_map(|(id, w)| Some((*id, self.feet_of(*id)?, w.room.radius, w.velocity))).collect();
         for (n, (id, feet, radius, _)) in places.iter().enumerate() {
-            let Some(w) = nav.walkers.get_mut(id) else {
-                continue;
-            };
-            self.walk_one(
-                w,
-                *id,
-                n,
-                *feet,
-                *radius,
-                &places,
-                player,
-                &mut nav.grids,
-                &nav.soft,
-                &mut nav.searches,
-                nav.changes,
-                &looked,
-            );
+            let Some(w) = nav.walkers.get_mut(id) else { continue };
+            self.walk_one(w, *id, n, *feet, *radius, &places, player, &mut nav.grids, &nav.soft, &mut nav.searches, nav.changes, &looked);
         }
         nav.looked += looked.get();
         nav.most = nav.most.max(looked.get());
@@ -921,13 +671,9 @@ impl World {
 
     fn search(&self, nav: &mut Nav, looked: &Cell<usize>) {
         while let Some((id, search)) = nav.searches.pop_front() {
-            let (Some(w), Some(feet)) = (nav.walkers.get_mut(&id), self.feet_of(id)) else {
-                continue;
-            };
+            let (Some(w), Some(feet)) = (nav.walkers.get_mut(&id), self.feet_of(id)) else { continue };
             let grid = Nav::grid(&mut nav.grids, w.room);
-            let Some(mut s) = search
-                .or_else(|| Search::new(grid, &self.physics, &nav.soft, feet, w.meant, looked))
-            else {
+            let Some(mut s) = search.or_else(|| Search::new(grid, &self.physics, &nav.soft, feet, w.meant, looked)) else {
                 (w.searching, w.again, w.way) = (false, 0.6, Way::default());
                 w.state = State::Stuck;
                 continue;
@@ -938,9 +684,7 @@ impl World {
                     if w.goal.is_some() {
                         // While it was searched, they may have gone on along the old way.
                         w.way = way;
-                        while w.way.points.len() > 1
-                            && flat(w.way.points[0] - feet).length() < w.room.radius
-                        {
+                        while w.way.points.len() > 1 && flat(w.way.points[0] - feet).length() < w.room.radius {
                             w.way.points.remove(0);
                         }
                     }
@@ -958,19 +702,8 @@ impl World {
 
     #[allow(clippy::too_many_arguments)]
     fn walk_one(
-        &mut self,
-        w: &mut Walker,
-        id: u32,
-        n: usize,
-        feet: Vec3,
-        radius: f32,
-        others: &[(u32, Vec3, f32, Vec3)],
-        player: Option<(Vec3, f32)>,
-        grids: &mut Vec<Grid>,
-        soft: &Soft,
-        searches: &mut VecDeque<(u32, Option<Search>)>,
-        changes: u32,
-        looked: &Cell<usize>,
+        &mut self, w: &mut Walker, id: u32, n: usize, feet: Vec3, radius: f32, others: &[(u32, Vec3, f32, Vec3)], player: Option<(Vec3, f32)>, grids: &mut Vec<Grid>, soft: &Soft,
+        searches: &mut VecDeque<(u32, Option<Search>)>, changes: u32, looked: &Cell<usize>,
     ) {
         let Some(i) = self.at(id) else { return };
         let grid = Nav::grid(grids, w.room);
@@ -988,20 +721,12 @@ impl World {
                 let need = w.way.points.is_empty() || moved || w.seen_changes != changes;
                 if w.state == State::Arrived {
                     // Whoever they follow has gone on. A little room keeps them from stepping after every move.
-                    if gap > w.near + 0.25 || matches!(w.goal, Some(Goal::Place(_))) {
-                        w.state = State::Walking
-                    }
+                    if gap > w.near + 0.25 || matches!(w.goal, Some(Goal::Place(_))) { w.state = State::Walking }
                 }
                 if w.state != State::Arrived && need && !w.searching && w.again <= 0.0 {
                     (w.meant, w.searching, w.seen_changes) = (to, true, changes);
-                    w.again = if w.state == State::Stuck {
-                        2.0
-                    } else {
-                        (gap * 0.03).clamp(0.25, 1.2)
-                    };
-                    if moved {
-                        w.tries = 0
-                    }
+                    w.again = if w.state == State::Stuck { 2.0 } else { (gap * 0.03).clamp(0.25, 1.2) };
+                    if moved { w.tries = 0 }
                     searches.push_back((id, None));
                 }
                 if w.state != State::Arrived
@@ -1014,21 +739,11 @@ impl World {
                         w.way.points.remove(0);
                         if last && !w.searching {
                             // The end of a way that doesn't lead all the way.
-                            w.state = if w.way.whole && !moved {
-                                State::Arrived
-                            } else {
-                                State::Stuck
-                            };
+                            w.state = if w.way.whole && !moved { State::Arrived } else { State::Stuck };
                         }
                     } else {
                         w.state = State::Walking;
-                        wish = way / left
-                            * w.speed
-                            * if last {
-                                (left / 0.4).clamp(0.3, 1.0)
-                            } else {
-                                1.0
-                            };
+                        wish = way / left * w.speed * if last { (left / 0.4).clamp(0.3, 1.0) } else { 1.0 };
                     }
                 }
             }
@@ -1045,27 +760,15 @@ impl World {
             }
             let gap = flat(gap);
             let far = gap.length();
-            let out = if far > 0.01 {
-                gap / far
-            } else {
-                Quat::from_rotation_y(n as f32 * 2.4) * Vec3::X
-            };
+            let out = if far > 0.01 { gap / far } else { Quat::from_rotation_y(n as f32 * 2.4) * Vec3::X };
             let inside = radius + r + 0.06 - far;
             if inside > 0.0 {
                 aside += out * (inside * 9.0).min(2.5);
             }
-            if ahead != Vec3::ZERO
-                && far < near
-                && -out.dot(ahead) > 0.3
-                && speed.dot(ahead) < w.speed * 0.6
-            {
+            if ahead != Vec3::ZERO && far < near && -out.dot(ahead) > 0.3 && speed.dot(ahead) < w.speed * 0.6 {
                 let left = ahead.cross(Vec3::Y);
                 // Past the nearer side, and to the same side for both when they meet head on.
-                let side = if left.dot(-out).abs() < 0.12 {
-                    1.0
-                } else {
-                    -left.dot(-out).signum()
-                };
+                let side = if left.dot(-out).abs() < 0.12 { 1.0 } else { -left.dot(-out).signum() };
                 aside += left * side * (1.0 - (far - radius - r).max(0.0) / 0.9) * w.speed * 0.8;
             }
         }
@@ -1077,8 +780,7 @@ impl World {
             }
         }
         let want = (wish + aside).clamp_length_max(w.speed.max(2.5));
-        w.velocity += (want - w.velocity)
-            * (1.0 - (-STEP * if want == Vec3::ZERO { 14.0 } else { 9.0 }).exp());
+        w.velocity += (want - w.velocity) * (1.0 - (-STEP * if want == Vec3::ZERO { 14.0 } else { 9.0 }).exp());
         if w.velocity.length_squared() < 1e-5 {
             w.velocity = Vec3::ZERO;
         }
@@ -1090,22 +792,11 @@ impl World {
         let go = (w.velocity + w.push) * STEP;
         let mut at = feet;
         if go != Vec3::ZERO {
-            let here = grid
-                .floor(&self.physics, soft, grid.of(feet), feet.y, looked)
-                .is_some();
+            let here = grid.floor(&self.physics, soft, grid.of(feet), feet.y, looked).is_some();
             // Whoever stands badly, such as right beside a wall, may leave. Everybody else stays where there is room.
-            let mut can = |to: Vec3| {
-                grid.of(to) == grid.of(feet)
-                    || !here
-                    || grid
-                        .floor(&self.physics, soft, grid.of(to), feet.y, looked)
-                        .is_some()
-            };
+            let mut can = |to: Vec3| grid.of(to) == grid.of(feet) || !here || grid.floor(&self.physics, soft, grid.of(to), feet.y, looked).is_some();
             let tries = [go, Vec3::new(go.x, 0.0, 0.0), Vec3::new(0.0, 0.0, go.z)];
-            match tries
-                .into_iter()
-                .find(|t| *t != Vec3::ZERO && can(feet + *t))
-            {
+            match tries.into_iter().find(|t| *t != Vec3::ZERO && can(feet + *t)) {
                 Some(t) => at += t,
                 None => (w.velocity, w.push) = (Vec3::ZERO, Vec3::ZERO),
             }
@@ -1113,11 +804,7 @@ impl World {
         // Standing in the way of each other for too long asks for another way.
         if wish != Vec3::ZERO {
             let went = flat(at - feet).dot(ahead) / STEP;
-            w.blocked = if went < w.speed * 0.15 {
-                w.blocked + STEP
-            } else {
-                (w.blocked - STEP * 2.0).max(0.0)
-            };
+            w.blocked = if went < w.speed * 0.15 { w.blocked + STEP } else { (w.blocked - STEP * 2.0).max(0.0) };
             if w.blocked > 0.7 {
                 (w.blocked, w.again, w.tries) = (0.0, 0.0, w.tries + 1);
                 w.way.points.clear();
@@ -1132,18 +819,11 @@ impl World {
             let test = hard(soft);
             let filter = QueryFilter::default().predicate(&test);
             let ray = Ray::new(at + Vec3::Y * (STEP_UP + 0.05), Vec3::NEG_Y);
-            let ground = self
-                .physics
-                .cast_ray(&ray, 60.0, true, filter)
-                .map(|(_, far)| at.y + STEP_UP + 0.05 - far);
+            let ground = self.physics.cast_ray(&ray, 60.0, true, filter).map(|(_, far)| at.y + STEP_UP + 0.05 - far);
             match ground {
                 Some(y) if w.fall <= 0.0 && y > at.y - 0.3 => {
                     let gap = y - at.y;
-                    at.y = if gap.abs() < 0.002 {
-                        y
-                    } else {
-                        at.y + gap * (1.0 - (-STEP * 20.0).exp())
-                    };
+                    at.y = if gap.abs() < 0.002 { y } else { at.y + gap * (1.0 - (-STEP * 20.0).exp()) };
                     w.fall = 0.0;
                 }
                 _ => {
@@ -1159,20 +839,12 @@ impl World {
 
         let o = &self.scene.objects[i];
         let (old, turn) = self.things[i].new;
-        let look = w
-            .watch
-            .and_then(|g| self.goal_at(g, player.map(|p| p.0)))
-            .map(|p| flat(p - feet))
-            .or_else(|| (w.velocity.length() > 0.3 && wish != Vec3::ZERO).then_some(w.velocity));
+        let look = w.watch.and_then(|g| self.goal_at(g, player.map(|p| p.0))).map(|p| flat(p - feet)).or_else(|| (w.velocity.length() > 0.3 && wish != Vec3::ZERO).then_some(w.velocity));
         let mut new = turn;
         if let Some(d) = look.and_then(Vec3::try_normalize) {
             let f = front(o.shape);
             let to = Quat::from_rotation_y(d.x.atan2(d.z) - f.x.atan2(f.z));
-            new = if turn.dot(to).abs() > 0.999_99 {
-                turn
-            } else {
-                turn.slerp(to, 1.0 - (-STEP * 10.0).exp())
-            };
+            new = if turn.dot(to).abs() > 0.999_99 { turn } else { turn.slerp(to, 1.0 - (-STEP * 10.0).exp()) };
         }
         let middle = at + Vec3::Y * o.size[1] * 0.5;
         if middle.distance_squared(old) > 1e-10 || new != turn {
@@ -1183,11 +855,7 @@ impl World {
 
 /// Models look towards +Z in their files. Plain shapes look towards -Z, as scripts turn them.
 pub fn front(shape: Shape) -> Vec3 {
-    if shape == Shape::Model {
-        Vec3::Z
-    } else {
-        Vec3::NEG_Z
-    }
+    if shape == Shape::Model { Vec3::Z } else { Vec3::NEG_Z }
 }
 
 #[cfg(test)]
@@ -1197,11 +865,7 @@ mod tests {
     use std::rc::Rc;
 
     fn block(at: [f32; 3], size: [f32; 3]) -> Object {
-        Object {
-            position: at,
-            size,
-            ..Default::default()
-        }
+        Object { position: at, size, ..Default::default() }
     }
     fn world(objects: Vec<Object>) -> World {
         let mut s = Scene::default();
@@ -1214,14 +878,7 @@ mod tests {
         w
     }
     fn walker(w: &mut World, at: [f32; 3]) -> u32 {
-        let id = w
-            .spawn(Object {
-                name: "Guard".into(),
-                position: [at[0], at[1] + 0.9, at[2]],
-                size: [0.6, 1.8, 0.6],
-                ..Default::default()
-            })
-            .unwrap();
+        let id = w.spawn(Object { name: "Guard".into(), position: [at[0], at[1] + 0.9, at[2]], size: [0.6, 1.8, 0.6], ..Default::default() }).unwrap();
         w.walker(id);
         w.physics_step();
         id
@@ -1233,60 +890,30 @@ mod tests {
             w.physics_step();
         }
     }
-    const ROOM: Room = Room {
-        radius: 0.3,
-        height: 1.8,
-    };
+    const ROOM: Room = Room { radius: 0.3, height: 1.8 };
 
     #[test]
     fn goes_around_a_wall_and_through_a_door() {
         // A wall across everything, with a door far to the side.
-        let mut w = world(vec![
-            block([-16.0, 1.5, 0.0], [28.0, 3.0, 0.3]),
-            block([16.0, 1.5, 0.0], [34.0, 3.0, 0.3]),
-        ]);
+        let mut w = world(vec![block([-16.0, 1.5, 0.0], [28.0, 3.0, 0.3]), block([16.0, 1.5, 0.0], [34.0, 3.0, 0.3])]);
         let way = w.find_way(ROOM, Vec3::new(5.0, 0.0, 4.0), Vec3::new(5.0, 0.0, -4.0));
-        assert!(
-            way.whole && way.length(Vec3::new(5.0, 0.0, 4.0)) < 17.0,
-            "{way:?}"
-        );
-        assert!(
-            way.points
-                .iter()
-                .any(|p| (-2.1..-0.9).contains(&p.x) && p.z.abs() < 1.5),
-            "through the door: {way:?}"
-        );
+        assert!(way.whole && way.length(Vec3::new(5.0, 0.0, 4.0)) < 17.0, "{way:?}");
+        assert!(way.points.iter().any(|p| (-2.1..-0.9).contains(&p.x) && p.z.abs() < 1.5), "through the door: {way:?}");
         assert!(way.points.len() <= 6, "with few turns: {way:?}");
         let id = walker(&mut w, [5.0, 0.0, 4.0]);
         w.walk_to(id, Goal::Place(Vec3::new(5.0, 0.0, -4.0)), 4.0, 0.3);
         go(&mut w, 6.0);
         let at = w.feet_of(id).unwrap();
-        assert!(
-            at.distance(Vec3::new(5.0, 0.0, -4.0)) < 0.35
-                && w.nav.walkers[&id].state == State::Arrived,
-            "{at}"
-        );
+        assert!(at.distance(Vec3::new(5.0, 0.0, -4.0)) < 0.35 && w.nav.walkers[&id].state == State::Arrived, "{at}");
     }
 
     #[test]
     fn walks_over_hills_and_sleeps_when_far_away() {
         let mut s = Scene::default();
         let land = |s: &mut Scene, op: serde_json::Value| drop(crate::land::apply(s, &op).unwrap());
-        land(
-            &mut s,
-            serde_json::json!({"op": "land", "do": "make", "shape": "flat", "size": 128}),
-        );
-        land(
-            &mut s,
-            serde_json::json!({"op": "land", "do": "raise", "at": [0, 0], "radius": 14, "amount": 3, "soft": 1}),
-        );
-        let on = |w: &World, x: f32, z: f32| {
-            Vec3::new(
-                x,
-                w.scene.land.as_ref().unwrap().height(glam::Vec2::new(x, z)),
-                z,
-            )
-        };
+        land(&mut s, serde_json::json!({"op": "land", "do": "make", "shape": "flat", "size": 128}));
+        land(&mut s, serde_json::json!({"op": "land", "do": "raise", "at": [0, 0], "radius": 14, "amount": 3, "soft": 1}));
+        let on = |w: &World, x: f32, z: f32| Vec3::new(x, w.scene.land.as_ref().unwrap().height(glam::Vec2::new(x, z)), z);
         let mut w = World::new(&s, Rc::default());
         w.shape_land();
         w.physics.step();
@@ -1300,10 +927,7 @@ mod tests {
         // A ridge that grows in the middle of the game is in the way at once.
         let far = on(&w, 0.0, -30.0);
         assert!(w.find_way(ROOM, b, far).whole);
-        land(
-            &mut w.scene,
-            serde_json::json!({"op": "land", "do": "raise", "along": [[-64, -22], [64, -22]], "radius": 4, "amount": 20, "soft": 0.2}),
-        );
+        land(&mut w.scene, serde_json::json!({"op": "land", "do": "raise", "along": [[-64, -22], [64, -22]], "radius": 4, "amount": 20, "soft": 0.2}));
         w.shape_land();
         w.physics_step();
         assert!(!w.find_way(ROOM, b, far).whole);
@@ -1320,55 +944,23 @@ mod tests {
 
     #[test]
     fn climbs_stairs_to_another_floor_and_comes_as_near_as_it_can() {
-        let mut parts: Vec<Object> = (0..10)
-            .map(|i| {
-                block(
-                    [0.0, 0.15 * (i + 1) as f32, -(i as f32) * 0.5],
-                    [2.0, 0.3 * (i + 1) as f32, 0.5],
-                )
-            })
-            .collect();
+        let mut parts: Vec<Object> = (0..10).map(|i| block([0.0, 0.15 * (i + 1) as f32, -(i as f32) * 0.5], [2.0, 0.3 * (i + 1) as f32, 0.5])).collect();
         // A floor above, with the same squares as the ground below it.
         parts.push(block([6.0, 2.9, -7.0], [14.0, 0.2, 4.5]));
         // And a place that can't be reached.
         parts.push(block([-15.0, 2.0, 10.0], [3.0, 4.0, 3.0]));
         let mut w = world(parts);
         let way = w.find_way(ROOM, Vec3::new(6.0, 0.0, -7.0), Vec3::new(8.0, 3.0, -7.0));
-        assert!(
-            way.whole
-                && way.points.last().unwrap().y > 2.9
-                && way.points.iter().any(|p| p.x.abs() < 1.2),
-            "{way:?}"
-        );
-        let way = w.find_way(
-            ROOM,
-            Vec3::ZERO + Vec3::Z * 3.0,
-            Vec3::new(-15.0, 4.0, 10.0),
-        );
+        assert!(way.whole && way.points.last().unwrap().y > 2.9 && way.points.iter().any(|p| p.x.abs() < 1.2), "{way:?}");
+        let way = w.find_way(ROOM, Vec3::ZERO + Vec3::Z * 3.0, Vec3::new(-15.0, 4.0, 10.0));
         let end = *way.points.last().unwrap();
-        assert!(
-            !way.whole && end.y < 0.1 && flat(end - Vec3::new(-15.0, 0.0, 10.0)).length() < 3.0,
-            "{way:?}"
-        );
+        assert!(!way.whole && end.y < 0.1 && flat(end - Vec3::new(-15.0, 0.0, 10.0)).length() < 3.0, "{way:?}");
     }
 
     #[test]
     fn a_door_that_opens_makes_a_new_way() {
-        let mut w = world(vec![
-            block([-15.6, 1.5, 0.0], [29.0, 3.0, 0.3]),
-            block([15.6, 1.5, 0.0], [29.0, 3.0, 0.3]),
-            Object {
-                name: "Door".into(),
-                ..block([0.0, 1.5, 0.0], [2.2, 3.0, 0.3])
-            },
-        ]);
-        let door = w
-            .scene
-            .objects
-            .iter()
-            .find(|o| o.name == "Door")
-            .unwrap()
-            .id;
+        let mut w = world(vec![block([-15.6, 1.5, 0.0], [29.0, 3.0, 0.3]), block([15.6, 1.5, 0.0], [29.0, 3.0, 0.3]), Object { name: "Door".into(), ..block([0.0, 1.5, 0.0], [2.2, 3.0, 0.3]) }]);
+        let door = w.scene.objects.iter().find(|o| o.name == "Door").unwrap().id;
         let (from, to) = (Vec3::new(0.0, 0.0, 4.0), Vec3::new(0.0, 0.0, -4.0));
         assert!(!w.find_way(ROOM, from, to).whole);
         let id = walker(&mut w, [0.0, 0.0, 4.0]);
@@ -1378,21 +970,12 @@ mod tests {
         // Up it goes, in a second.
         for i in 0..120 {
             w.begin_step();
-            w.set_pose(
-                door,
-                Vec3::new(0.0, 1.5 + i as f32 / 40.0, 0.0),
-                Quat::IDENTITY,
-                false,
-            );
+            w.set_pose(door, Vec3::new(0.0, 1.5 + i as f32 / 40.0, 0.0), Quat::IDENTITY, false);
             w.walk(None);
             w.physics_step();
         }
         go(&mut w, 6.0);
-        assert!(
-            w.feet_of(id).unwrap().distance(to) < 0.4,
-            "{:?}",
-            w.feet_of(id)
-        );
+        assert!(w.feet_of(id).unwrap().distance(to) < 0.4, "{:?}", w.feet_of(id));
         // And shut again.
         w.set_pose(door, Vec3::new(0.0, 1.5, 0.0), Quat::IDENTITY, false);
         go(&mut w, 1.0);
@@ -1401,14 +984,8 @@ mod tests {
 
     #[test]
     fn two_who_meet_in_a_hall_get_past_each_other() {
-        let mut w = world(vec![
-            block([0.0, 1.5, 1.6], [30.0, 3.0, 0.3]),
-            block([0.0, 1.5, -1.6], [30.0, 3.0, 0.3]),
-        ]);
-        let (a, b) = (
-            walker(&mut w, [-6.0, 0.0, 0.0]),
-            walker(&mut w, [6.0, 0.0, 0.0]),
-        );
+        let mut w = world(vec![block([0.0, 1.5, 1.6], [30.0, 3.0, 0.3]), block([0.0, 1.5, -1.6], [30.0, 3.0, 0.3])]);
+        let (a, b) = (walker(&mut w, [-6.0, 0.0, 0.0]), walker(&mut w, [6.0, 0.0, 0.0]));
         w.walk_to(a, Goal::Place(Vec3::new(6.0, 0.0, 0.0)), 3.0, 0.3);
         w.walk_to(b, Goal::Place(Vec3::new(-6.0, 0.0, 0.0)), 3.0, 0.3);
         let mut nearest = f32::MAX;
@@ -1416,12 +993,7 @@ mod tests {
             go(&mut w, 0.13);
             nearest = nearest.min(w.feet_of(a).unwrap().distance(w.feet_of(b).unwrap()));
         }
-        assert!(
-            w.feet_of(a).unwrap().x > 5.5 && w.feet_of(b).unwrap().x < -5.5,
-            "{:?} {:?}",
-            w.feet_of(a),
-            w.feet_of(b)
-        );
+        assert!(w.feet_of(a).unwrap().x > 5.5 && w.feet_of(b).unwrap().x < -5.5, "{:?} {:?}", w.feet_of(a), w.feet_of(b));
         assert!(nearest > 0.45, "they walked through each other: {nearest}");
     }
 
@@ -1432,60 +1004,28 @@ mod tests {
         // A plain shape looks towards -Z, where the wall is.
         assert!(!w.sees(id, Vec3::new(0.0, 0.0, -3.0), 1.8, 20.0, 120.0, 0));
         assert!(w.sees(id, Vec3::new(5.0, 0.0, -3.0), 1.8, 20.0, 120.0, 0));
-        assert!(
-            !w.sees(id, Vec3::new(0.0, 0.0, 6.0), 1.8, 20.0, 120.0, 0),
-            "behind its back"
-        );
-        assert!(
-            !w.sees(id, Vec3::new(5.0, 0.0, -3.0), 1.8, 5.0, 120.0, 0),
-            "too far"
-        );
+        assert!(!w.sees(id, Vec3::new(0.0, 0.0, 6.0), 1.8, 20.0, 120.0, 0), "behind its back");
+        assert!(!w.sees(id, Vec3::new(5.0, 0.0, -3.0), 1.8, 5.0, 120.0, 0), "too far");
         w.set_pose(id, Vec3::new(5.0, 0.9, 3.0), Quat::IDENTITY, true);
         go(&mut w, 0.1);
         let threat = Vec3::new(0.0, 0.0, -8.0);
-        let c = w
-            .find_cover(id, threat, 12.0)
-            .expect("there is a wall to hide behind");
+        let c = w.find_cover(id, threat, 12.0).expect("there is a wall to hide behind");
         let eyes = threat + Vec3::Y * 1.6;
-        assert!(
-            !w.clear(eyes, c.hide + Vec3::Y, id) && w.clear(eyes, c.peek + Vec3::Y * 0.8, id),
-            "{c:?}"
-        );
+        assert!(!w.clear(eyes, c.hide + Vec3::Y, id) && w.clear(eyes, c.peek + Vec3::Y * 0.8, id), "{c:?}");
     }
 
     #[test]
     fn searches_are_spread_over_steps() {
         let mut w = world(vec![block([0.0, 1.5, 0.0], [50.0, 3.0, 0.3])]);
-        let ids: Vec<u32> = (0..12)
-            .map(|i| walker(&mut w, [i as f32 * 1.5 - 9.0, 0.0, 6.0]))
-            .collect();
+        let ids: Vec<u32> = (0..12).map(|i| walker(&mut w, [i as f32 * 1.5 - 9.0, 0.0, 6.0])).collect();
         for id in &ids {
             w.walk_to(*id, Goal::Place(Vec3::new(0.0, 0.0, -9.0)), 4.0, 2.5);
         }
         let began = std::time::Instant::now();
         go(&mut w, 20.0);
-        println!(
-            "{:.3} ms a step for 12 who walk, {} places looked at, at most {} in a step",
-            began.elapsed().as_secs_f32() * 1000.0 / 2400.0,
-            w.nav.looked,
-            w.nav.most
-        );
+        println!("{:.3} ms a step for 12 who walk, {} places looked at, at most {} in a step", began.elapsed().as_secs_f32() * 1000.0 / 2400.0, w.nav.looked, w.nav.most);
         assert!(w.nav.most < BUDGET * 4, "{} in one step", w.nav.most);
-        let there = ids
-            .iter()
-            .filter(|id| w.feet_of(**id).unwrap().z < -4.0)
-            .count();
-        assert_eq!(
-            there,
-            12,
-            "{:?}",
-            ids.iter()
-                .map(|id| (
-                    w.feet_of(*id).unwrap(),
-                    w.nav.walkers[id].state,
-                    w.nav.walkers[id].way.clone()
-                ))
-                .collect::<Vec<_>>()
-        );
+        let there = ids.iter().filter(|id| w.feet_of(**id).unwrap().z < -4.0).count();
+        assert_eq!(there, 12, "{:?}", ids.iter().map(|id| (w.feet_of(*id).unwrap(), w.nav.walkers[id].state, w.nav.walkers[id].way.clone())).collect::<Vec<_>>());
     }
 }

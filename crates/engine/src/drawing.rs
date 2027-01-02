@@ -62,20 +62,8 @@ struct File {
 impl Default for File {
     fn default() -> Self {
         Self {
-            about: String::new(),
-            source: String::new(),
-            height: 1.7,
-            top: 0.0,
-            feet: [0.0; 2],
-            sharpness: 1.5,
-            depth_shade: 0.0,
-            shadow: true,
-            art: None,
-            bones: vec![],
-            parts: vec![],
-            colors: BTreeMap::new(),
-            animations: vec![],
-            faces: vec![],
+            about: String::new(), source: String::new(), height: 1.7, top: 0.0, feet: [0.0; 2], sharpness: 1.5, depth_shade: 0.0, shadow: true, art: None,
+            bones: vec![], parts: vec![], colors: BTreeMap::new(), animations: vec![], faces: vec![],
         }
     }
 }
@@ -176,18 +164,7 @@ struct Lock {
 
 impl Default for Lock {
     fn default() -> Self {
-        Self {
-            points: vec![],
-            width: 30.0,
-            fine: 4,
-            loose: 1,
-            wave: 0.0,
-            tone: 1.0,
-            shine: 0.35,
-            root: 0.35,
-            sway: 1.0,
-            wedge: 0.0,
-        }
+        Self { points: vec![], width: 30.0, fine: 4, loose: 1, wave: 0.0, tone: 1.0, shine: 0.35, root: 0.35, sway: 1.0, wedge: 0.0 }
     }
 }
 
@@ -252,11 +229,7 @@ fn along(p: &[Vec2], t: f32) -> Vec2 {
     let u = t * n as f32 - i as f32;
     let g = |k: isize| p[(i as isize + k).clamp(0, n as isize) as usize];
     let (a, b, c, d) = (g(-1), g(0), g(1), g(2));
-    (b * 2.0
-        + (c - a) * u
-        + (a * 2.0 - b * 5.0 + c * 4.0 - d) * u * u
-        + (b * 3.0 - a - c * 3.0 + d) * u * u * u)
-        * 0.5
+    (b * 2.0 + (c - a) * u + (a * 2.0 - b * 5.0 + c * 4.0 - d) * u * u + (b * 3.0 - a - c * 3.0 + d) * u * u * u) * 0.5
 }
 /// To the side of the line, with a length of 1.
 fn aside(p: &[Vec2], t: f32) -> Vec2 {
@@ -281,60 +254,27 @@ impl Lock {
         let turn = luck.next(0.0, 6.28);
         let w = self.width;
         let line = |u: f32, long: f32, split: f32| -> Vec<Vec2> {
-            (0..9)
-                .map(|j| {
-                    let t = j as f32 / 8.0;
-                    let at = (t * long).min(1.0);
-                    let off = w * 0.5 * u * (1.0 - 0.55 * t + split * t * t * t)
-                        + (t * 6.5 + turn).sin() * self.wave * t;
-                    along(&guide, at) + aside(&guide, at) * off
-                })
-                .collect()
+            (0..9).map(|j| {
+                let t = j as f32 / 8.0;
+                let at = (t * long).min(1.0);
+                let off = w * 0.5 * u * (1.0 - 0.55 * t + split * t * t * t) + (t * 6.5 + turn).sin() * self.wave * t;
+                along(&guide, at) + aside(&guide, at) * off
+            }).collect()
         };
         let tone = self.tone + luck.next(-0.09, 0.07);
-        let one = Strand {
-            points: line(0.0, 1.0, 0.0),
-            width: w,
-            root: self.root,
-            tone,
-            shine: self.shine,
-            fine: false,
-            sway: self.sway,
-            wedge: self.wedge,
-        };
+        let one = Strand { points: line(0.0, 1.0, 0.0), width: w, root: self.root, tone, shine: self.shine, fine: false, sway: self.sway, wedge: self.wedge };
         let mut all = vec![one];
         for i in 0..self.fine {
-            let u = if self.fine > 1 {
-                i as f32 / (self.fine - 1) as f32 * 2.0 - 1.0
-            } else {
-                0.0
-            } * 0.8
-                + luck.next(-0.12, 0.12);
+            let u = if self.fine > 1 { i as f32 / (self.fine - 1) as f32 * 2.0 - 1.0 } else { 0.0 } * 0.8 + luck.next(-0.12, 0.12);
             all.push(Strand {
-                points: line(u, luck.next(0.78, 1.0), luck.next(0.5, 1.7)),
-                width: w * luck.next(0.2, 0.42),
-                root: self.root,
-                tone: tone + luck.next(-0.1, 0.1),
-                shine: self.shine + luck.next(-0.02, 0.02),
-                fine: true,
-                sway: self.sway * luck.next(0.9, 1.15),
-                wedge: self.wedge,
+                points: line(u, luck.next(0.78, 1.0), luck.next(0.5, 1.7)), width: w * luck.next(0.2, 0.42), root: self.root,
+                tone: tone + luck.next(-0.1, 0.1), shine: self.shine + luck.next(-0.02, 0.02), fine: true, sway: self.sway * luck.next(0.9, 1.15), wedge: self.wedge,
             });
         }
         for _ in 0..self.loose {
             all.push(Strand {
-                points: line(
-                    luck.next(-1.2, 1.2),
-                    luck.next(0.8, 1.0),
-                    luck.next(0.8, 2.2),
-                ),
-                width: luck.next(1.4, 3.0),
-                root: self.root,
-                tone: tone + 0.05,
-                shine: self.shine,
-                fine: true,
-                sway: self.sway * luck.next(1.1, 1.5),
-                wedge: 0.0,
+                points: line(luck.next(-1.2, 1.2), luck.next(0.8, 1.0), luck.next(0.8, 2.2)), width: luck.next(1.4, 3.0), root: self.root,
+                tone: tone + 0.05, shine: self.shine, fine: true, sway: self.sway * luck.next(1.1, 1.5), wedge: 0.0,
             });
         }
         all
@@ -356,15 +296,10 @@ impl Sheet {
             self.row = 0;
         }
         if w > self.image.width() || self.at.1 + h > SHEET {
-            return Err(format!(
-                "its pictures don't fit into {SHEET} x {SHEET} dots. Lower 'sharpness'"
-            ));
+            return Err(format!("its pictures don't fit into {SHEET} x {SHEET} dots. Lower 'sharpness'"));
         }
         if self.at.1 + h > self.image.height() {
-            let mut larger = RgbaImage::new(
-                self.image.width(),
-                (self.at.1 + h).next_multiple_of(1024).min(SHEET),
-            );
+            let mut larger = RgbaImage::new(self.image.width(), (self.at.1 + h).next_multiple_of(1024).min(SHEET));
             let all: &mut [u8] = &mut larger;
             all[..self.image.as_raw().len()].copy_from_slice(self.image.as_raw());
             self.image = larger;
@@ -381,11 +316,7 @@ impl Sheet {
 fn covered(p: &mut RgbaImage, multiplied: bool) {
     let light: Vec<f32> = (0..256).map(|v| Rgb([v as u8; 3]).linear().x).collect();
     let dots: &mut [u8] = p;
-    let rows = dots
-        .len()
-        .div_ceil(std::thread::available_parallelism().map_or(4, |n| n.get()))
-        .next_multiple_of(4)
-        .max(4);
+    let rows = dots.len().div_ceil(std::thread::available_parallelism().map_or(4, |n| n.get())).next_multiple_of(4).max(4);
     std::thread::scope(|t| {
         for part in dots.chunks_mut(rows) {
             let light = &light;
@@ -393,20 +324,9 @@ fn covered(p: &mut RgbaImage, multiplied: bool) {
                 for c in part.chunks_exact_mut(4).filter(|c| c[3] < 255) {
                     let a = c[3] as f32 / 255.0;
                     for v in &mut c[..3] {
-                        let own = if a == 0.0 {
-                            0.0
-                        } else if multiplied {
-                            (*v as f32 / a).min(255.0)
-                        } else {
-                            *v as f32
-                        };
+                        let own = if a == 0.0 { 0.0 } else if multiplied { (*v as f32 / a).min(255.0) } else { *v as f32 };
                         let l = light[own.round() as usize] * a;
-                        *v = ((if l <= 0.003_130_8 {
-                            l * 12.92
-                        } else {
-                            1.055 * l.powf(1.0 / 2.4) - 0.055
-                        }) * 255.0)
-                            .round() as u8;
+                        *v = ((if l <= 0.003_130_8 { l * 12.92 } else { 1.055 * l.powf(1.0 / 2.4) - 0.055 }) * 255.0).round() as u8;
                     }
                 }
             });
@@ -424,12 +344,7 @@ fn seen_part(p: &RgbaImage) -> Option<(u32, u32, u32, u32)> {
         return None;
     }
     let (x, y) = (b.0.saturating_sub(1), b.1.saturating_sub(1));
-    Some((
-        x,
-        y,
-        (b.2 + 2).min(p.width()) - x,
-        (b.3 + 2).min(p.height()) - y,
-    ))
+    Some((x, y, (b.2 + 2).min(p.width()) - x, (b.3 + 2).min(p.height()) - y))
 }
 
 /// Mean of what lies within `r` dots, along each row. The result lies on its side, so that doing it twice covers both ways.
@@ -440,8 +355,7 @@ fn spread(from: &[f32], w: usize, r: usize) -> Vec<f32> {
         let row = &from[y * w..][..w];
         let mut sum: f32 = row[..r.min(w)].iter().sum();
         for x in 0..w {
-            sum +=
-                if x + r < w { row[x + r] } else { 0.0 } - if x > r { row[x - r - 1] } else { 0.0 };
+            sum += if x + r < w { row[x + r] } else { 0.0 } - if x > r { row[x - r - 1] } else { 0.0 };
             // Only what is inside the picture counts, so pictures that fit together stay flat where they meet.
             to[x * h + y] = sum / ((x + r).min(w - 1) + 1 - x.saturating_sub(r)) as f32;
         }
@@ -453,9 +367,7 @@ fn spread(from: &[f32], w: usize, r: usize) -> Vec<f32> {
 fn deepen(file: &File, drawn: &mut [Option<(RgbaImage, Vec2, Vec2, RgbaImage)>]) {
     // Dots of the cover for each unit of the drawing.
     const FINE: f32 = 0.5;
-    let all = drawn.iter().flatten().fold((Vec2::MAX, Vec2::MIN), |b, d| {
-        (b.0.min(d.1), b.1.max(d.1 + d.2))
-    });
+    let all = drawn.iter().flatten().fold((Vec2::MAX, Vec2::MIN), |b, d| (b.0.min(d.1), b.1.max(d.1 + d.2)));
     if all.0.x > all.1.x {
         return;
     }
@@ -464,80 +376,47 @@ fn deepen(file: &File, drawn: &mut [Option<(RgbaImage, Vec2, Vec2, RgbaImage)>])
     let mut cover = vec![0.0f32; w * h];
     let throw = Vec2::new(7.0, -11.0);
     for (part, own) in file.parts.iter().zip(drawn.iter_mut()).rev() {
-        if let Some((image, at, size, _)) = own
-            .as_mut()
-            .filter(|_| part.light <= 0.0 && part.faces.is_empty() && part.fly.is_none())
-        {
+        if let Some((image, at, size, _)) = own.as_mut().filter(|_| part.light <= 0.0 && part.faces.is_empty() && part.fly.is_none()) {
             let much = file.depth_shade.clamp(0.0, 1.0) * part.shade.unwrap_or(1.0).clamp(0.0, 1.0);
             let first = ((*at - from) * FINE).floor().max(Vec2::ZERO);
-            let (x0, y0) = (
-                (first.x as usize).saturating_sub(24),
-                (first.y as usize).saturating_sub(24),
-            );
+            let (x0, y0) = ((first.x as usize).saturating_sub(24), (first.y as usize).saturating_sub(24));
             let last = (*at + *size - from) * FINE + 26.0;
             let (x1, y1) = ((last.x as usize).min(w), (last.y as usize).min(h));
             let wide = x1 - x0;
-            let cut: Vec<f32> = (y0..y1)
-                .flat_map(|y| cover[y * w + x0..y * w + x1].iter().copied())
-                .collect();
+            let cut: Vec<f32> = (y0..y1).flat_map(|y| cover[y * w + x0..y * w + x1].iter().copied()).collect();
             let tall = y1 - y0;
             let both = |v: &[f32], r: usize| spread(&spread(v, wide, r), tall, r);
             let (tight, loose) = (both(&both(&cut, 2), 2), both(&both(&cut, 9), 8));
             let step = *size / Vec2::new(image.width() as f32, image.height() as f32);
             let read = |v: &[f32], p: Vec2| {
-                let q = ((p - from) * FINE - Vec2::new(x0 as f32, y0 as f32) - 0.5).clamp(
-                    Vec2::ZERO,
-                    Vec2::new(wide as f32 - 1.01, tall as f32 - 1.01),
-                );
+                let q = ((p - from) * FINE - Vec2::new(x0 as f32, y0 as f32) - 0.5).clamp(Vec2::ZERO, Vec2::new(wide as f32 - 1.01, tall as f32 - 1.01));
                 let (i, f) = (q.floor(), q.fract());
                 let k = i.y as usize * wide + i.x as usize;
-                (v[k] * (1.0 - f.x) + v[k + 1] * f.x) * (1.0 - f.y)
-                    + (v[k + wide] * (1.0 - f.x) + v[k + wide + 1] * f.x) * f.y
+                (v[k] * (1.0 - f.x) + v[k + 1] * f.x) * (1.0 - f.y) + (v[k + wide] * (1.0 - f.x) + v[k + wide + 1] * f.x) * f.y
             };
-            let smooth = |a: f32, b: f32, v: f32| {
-                let t = ((v - a) / (b - a)).clamp(0.0, 1.0);
-                t * t * (3.0 - 2.0 * t)
-            };
+            let smooth = |a: f32, b: f32, v: f32| { let t = ((v - a) / (b - a)).clamp(0.0, 1.0); t * t * (3.0 - 2.0 * t) };
             for (x, y, c) in image.enumerate_pixels_mut().filter(|c| c.2.0[3] > 0) {
                 let p = *at + Vec2::new(x as f32 + 0.5, y as f32 + 0.5) * step;
-                let dark = (smooth(0.35, 0.62, read(&tight, p + throw)) * 0.72
-                    + smooth(0.1, 0.8, read(&loose, p + throw * 0.5)) * 0.4)
-                    .min(1.0)
-                    * much;
+                let dark = (smooth(0.35, 0.62, read(&tight, p + throw)) * 0.72 + smooth(0.1, 0.8, read(&loose, p + throw * 0.5)) * 0.4).min(1.0) * much;
                 for (v, k) in c.0.iter_mut().zip([0.44, 0.48, 0.36]) {
                     *v = (*v as f32 * (1.0 - k * dark)) as u8;
                 }
             }
             for y in y0..y1 {
                 for x in x0..x1 {
-                    let q = ((Vec2::new(x as f32 + 0.5, y as f32 + 0.5) / FINE + from - *at)
-                        / step)
-                        .floor();
-                    if q.x >= 0.0
-                        && q.y >= 0.0
-                        && q.x < image.width() as f32
-                        && q.y < image.height() as f32
-                    {
+                    let q = ((Vec2::new(x as f32 + 0.5, y as f32 + 0.5) / FINE + from - *at) / step).floor();
+                    if q.x >= 0.0 && q.y >= 0.0 && q.x < image.width() as f32 && q.y < image.height() as f32 {
                         let a = image.get_pixel(q.x as u32, q.y as u32).0[3] as f32 / 255.0;
                         cover[y * w + x] = cover[y * w + x].max(a);
                     }
                 }
             }
         }
-        for lock in part
-            .hair
-            .iter()
-            .filter(|l| l.points.len() > 1 && l.width > 24.0)
-        {
+        for lock in part.hair.iter().filter(|l| l.points.len() > 1 && l.width > 24.0) {
             let line: Vec<Vec2> = lock.points.iter().map(|p| Vec2::from(*p)).collect();
             for i in 0..=60 {
                 let t = i as f32 / 60.0;
-                let r = lock.width
-                    * 0.5
-                    * FINE
-                    * ((t / 0.42).min(1.0).max(lock.root)
-                        * (1.0 - ((t - 0.42) / 0.58).max(0.0).powf(1.35)))
-                    .max(0.0);
+                let r = lock.width * 0.5 * FINE * ((t / 0.42).min(1.0).max(lock.root) * (1.0 - ((t - 0.42) / 0.58).max(0.0).powf(1.35))).max(0.0);
                 let c = (along(&line, t) - from) * FINE;
                 let (a, b) = ((c - r).max(Vec2::ZERO), (c + r).max(Vec2::ZERO));
                 for y in a.y as usize..(b.y as usize + 1).min(h) {
@@ -557,32 +436,18 @@ fn relief(p: &RgbaImage, much: f32) -> RgbaImage {
     let (w, h) = (p.width() as usize, p.height() as usize);
     let both = |v: &[f32], r: usize| spread(&spread(v, w, r), h, r);
     let cover: Vec<f32> = p.pixels().map(|c| c.0[3] as f32 / 255.0).collect();
-    let paint: Vec<f32> = p
-        .pixels()
-        .map(|c| c.0[0] as f32 * 0.0011 + c.0[1] as f32 * 0.0022 + c.0[2] as f32 * 0.0006)
-        .collect();
+    let paint: Vec<f32> = p.pixels().map(|c| c.0[0] as f32 * 0.0011 + c.0[1] as f32 * 0.0022 + c.0[2] as f32 * 0.0006).collect();
     let r = (w.min(h) as f32 * 0.11).clamp(2.0, 40.0);
-    let near = both(
-        &both(&cover, (r * 0.5) as usize + 1),
-        (r * 0.5) as usize + 1,
-    );
+    let near = both(&both(&cover, (r * 0.5) as usize + 1), (r * 0.5) as usize + 1);
     let fine = both(&paint, 1);
-    let body: Vec<f32> = near
-        .iter()
-        .zip(&fine)
-        .map(|(n, f)| {
-            let inside = (n * 2.0 - 1.0).clamp(0.0, 1.0);
-            r * 0.9 * (1.0 - (1.0 - inside) * (1.0 - inside)).sqrt() + f * 3.2
-        })
-        .collect();
+    let body: Vec<f32> = near.iter().zip(&fine).map(|(n, f)| {
+        let inside = (n * 2.0 - 1.0).clamp(0.0, 1.0);
+        r * 0.9 * (1.0 - (1.0 - inside) * (1.0 - inside)).sqrt() + f * 3.2
+    }).collect();
     let at = |x: usize, y: usize| body[y.min(h - 1) * w + x.min(w - 1)];
     RgbaImage::from_fn(w as u32, h as u32, |x, y| {
         let (x, y) = (x as usize, y as usize);
-        let lean = -Vec2::new(
-            at(x + 1, y) - at(x.saturating_sub(1), y),
-            at(x, y + 1) - at(x, y.saturating_sub(1)),
-        ) * 0.5
-            * much;
+        let lean = -Vec2::new(at(x + 1, y) - at(x.saturating_sub(1), y), at(x, y + 1) - at(x, y.saturating_sub(1))) * 0.5 * much;
         let n = lean.extend(1.0).normalize();
         let byte = |v: f32| (v * 127.0 + 128.0) as u8;
         image::Rgba([byte(n.x), byte(n.y), (near[y * w + x] * 255.0) as u8, 255])
@@ -604,101 +469,49 @@ impl Making<'_> {
     }
     fn bone(&self, name: &Option<String>) -> Result<u32, String> {
         let Some(n) = name else { return Ok(0) };
-        self.names
-            .get(n.as_str())
-            .copied()
-            .ok_or_else(|| format!("there is no bone called '{n}'"))
+        self.names.get(n.as_str()).copied().ok_or_else(|| format!("there is no bone called '{n}'"))
     }
     /// The faces with which a part is seen, as bits.
     fn seen(&self, part: &Part) -> Result<u32, String> {
         part.faces.iter().try_fold(0, |all, n| {
-            let i =
-                self.file.faces.iter().position(|f| f == n).ok_or_else(|| {
-                    format!("there is no face called '{n}' in the drawing's 'faces'")
-                })?;
+            let i = self.file.faces.iter().position(|f| f == n).ok_or_else(|| format!("there is no face called '{n}' in the drawing's 'faces'"))?;
             Ok(all | 1 << i)
         })
     }
     /// The two bones of a part, and how much a point follows the second one.
     fn hold(&self, part: &Part) -> Result<([u32; 2], impl Fn(Vec2) -> f32 + use<>), String> {
         let first = self.bone(&part.bone)?;
-        let second = if part.next.is_some() {
-            self.bone(&part.next)?
-        } else {
-            first
-        };
-        let spot = |b: u32| {
-            self.file
-                .bones
-                .get(b as usize)
-                .map_or(Vec2::ZERO, |b| Vec2::from(b.at))
-        };
+        let second = if part.next.is_some() { self.bone(&part.next)? } else { first };
+        let spot = |b: u32| self.file.bones.get(b as usize).map_or(Vec2::ZERO, |b| Vec2::from(b.at));
         let (a, b) = (spot(first), spot(second));
-        let (way, soft, follow) = (
-            (b - a).normalize_or(Vec2::Y),
-            part.soft.unwrap_or(40.0).max(0.1),
-            part.follow.unwrap_or(1.0).clamp(0.0, 1.0),
-        );
+        let (way, soft, follow) = ((b - a).normalize_or(Vec2::Y), part.soft.unwrap_or(40.0).max(0.1), part.follow.unwrap_or(1.0).clamp(0.0, 1.0));
         let two = part.next.is_some();
         Ok(([first | self.seen(part)? << 16, second], move |p: Vec2| {
-            if !two {
-                return 0.0;
-            }
+            if !two { return 0.0 }
             let t = ((p - b).dot(way) / soft * 0.5 + 0.5).clamp(0.0, 1.0);
             t * t * (3.0 - 2.0 * t) * follow
         }))
     }
 
     /// `at` and `size` are in units, `uv` is the place in the sheet in dots.
-    fn picture(
-        &mut self,
-        part: &Part,
-        image: &RgbaImage,
-        at: Vec2,
-        size: Vec2,
-        uv: (u32, u32),
-    ) -> Result<(), String> {
+    fn picture(&mut self, part: &Part, image: &RgbaImage, at: Vec2, size: Vec2, uv: (u32, u32)) -> Result<(), String> {
         let (bones, pull) = self.hold(part)?;
         let bends = part.next.is_some() || part.sway.is_some();
         // Still pictures are cut up as well, so that empty places in them cost nothing.
-        let cell = if bends {
-            CELL
-        } else {
-            CELL.max(size.max_element() / 12.0)
-        };
-        let (nx, ny) = (
-            (size.x / cell).ceil().clamp(1.0, 200.0) as u32,
-            (size.y / cell).ceil().clamp(1.0, 200.0) as u32,
-        );
+        let cell = if bends { CELL } else { CELL.max(size.max_element() / 12.0) };
+        let (nx, ny) = ((size.x / cell).ceil().clamp(1.0, 200.0) as u32, (size.y / cell).ceil().clamp(1.0, 200.0) as u32);
         let (w, h) = image.dimensions();
         let base = self.corners.len() as u32;
         for y in 0..=ny {
             for x in 0..=nx {
                 let f = Vec2::new(x as f32 / nx as f32, y as f32 / ny as f32);
                 let p = at + f * size;
-                let sway = part.sway.map_or(0.0, |s| {
-                    ((p.y - s.from) / (s.to - s.from)).clamp(0.0, 1.0).powi(2) * s.much
-                });
+                let sway = part.sway.map_or(0.0, |s| ((p.y - s.from) / (s.to - s.from)).clamp(0.0, 1.0).powi(2) * s.much);
                 self.corners.push(Corner {
                     pos: self.place(p).to_array(),
                     uv: [uv.0 as f32 + f.x * w as f32, uv.1 as f32 + f.y * h as f32],
-                    info: [
-                        pull(p),
-                        sway,
-                        part.depth * self.unit,
-                        part.lid.is_some() as u32 as f32,
-                    ],
-                    more: [
-                        part.lid
-                            .map_or(part.glow, |l| self.place(Vec2::new(0.0, l)).y),
-                        part.light,
-                        if part.light > 0.0 {
-                            part.flicker
-                        } else {
-                            part.metal.clamp(0.0, 1.0)
-                        },
-                        part.ripple * w as f32 / size.x,
-                    ],
+                    info: [pull(p), sway, part.depth * self.unit, part.lid.is_some() as u32 as f32],
+                    more: [part.lid.map_or(part.glow, |l| self.place(Vec2::new(0.0, l)).y), part.light, if part.light > 0.0 { part.flicker } else { part.metal.clamp(0.0, 1.0) }, part.ripple * w as f32 / size.x],
                     bones,
                     ..Default::default()
                 });
@@ -708,10 +521,7 @@ impl Making<'_> {
             for x in 0..nx {
                 let edge = |i: u32, n: u32, all: u32| (i * all / n).min(all);
                 let empty = (edge(y, ny, h).saturating_sub(1)..(edge(y + 1, ny, h) + 1).min(h))
-                    .all(|r| {
-                        (edge(x, nx, w).saturating_sub(1)..(edge(x + 1, nx, w) + 1).min(w))
-                            .all(|c| image.get_pixel(c, r).0[3] == 0)
-                    });
+                    .all(|r| (edge(x, nx, w).saturating_sub(1)..(edge(x + 1, nx, w) + 1).min(w)).all(|c| image.get_pixel(c, r).0[3] == 0));
                 if !empty {
                     let i = base + y * (nx + 1) + x;
                     let j = i + nx + 1;
@@ -741,8 +551,7 @@ impl Making<'_> {
                     ..Default::default()
                 });
             }
-            self.indices
-                .extend([base, base + 2, base + 1, base + 1, base + 2, base + 3]);
+            self.indices.extend([base, base + 2, base + 1, base + 1, base + 2, base + 3]);
         }
     }
 
@@ -750,19 +559,8 @@ impl Making<'_> {
         if part.hair.is_empty() {
             return Ok(());
         }
-        let color = if part.color.is_empty() {
-            Some(0)
-        } else {
-            self.file.colors.keys().position(|c| *c == part.color)
-        };
-        let color = color
-            .filter(|c| *c < self.file.colors.len())
-            .ok_or_else(|| {
-                format!(
-                    "hair needs a 'color' from the drawing's 'colors', and there is no '{}'",
-                    part.color
-                )
-            })?;
+        let color = if part.color.is_empty() { Some(0) } else { self.file.colors.keys().position(|c| *c == part.color) };
+        let color = color.filter(|c| *c < self.file.colors.len()).ok_or_else(|| format!("hair needs a 'color' from the drawing's 'colors', and there is no '{}'", part.color))?;
         let (bones, pull) = self.hold(part)?;
         for lock in &part.hair {
             if lock.points.len() < 2 {
@@ -772,20 +570,14 @@ impl Making<'_> {
                 let (base, seed) = (self.corners.len() as u32, luck.next(0.0, 1.0));
                 let long: f32 = s.points.windows(2).map(|p| p[0].distance(p[1])).sum();
                 // Broad locks need smooth curves. Grass and thin strands come in thousands and stay simple.
-                let pieces = if s.wedge > 0.0 {
-                    ((long / 6.0) as usize).clamp(14, PIECES)
-                } else {
-                    ((long / 14.0) as usize).clamp(6, 24)
-                };
+                let pieces = if s.wedge > 0.0 { ((long / 6.0) as usize).clamp(14, PIECES) } else { ((long / 14.0) as usize).clamp(6, 24) };
                 for i in 0..=pieces {
                     let t = i as f32 / pieces as f32;
                     let (p, side) = (along(&s.points, t), aside(&s.points, t));
-                    let even = (s.root + (1.0 - s.root) * (t * 3.2).min(1.0))
-                        * (1.0 - t.powf(2.6)).max(0.0).powf(0.85);
+                    let even = (s.root + (1.0 - s.root) * (t * 3.2).min(1.0)) * (1.0 - t.powf(2.6)).max(0.0).powf(0.85);
                     let grow = (t / 0.42).min(1.0);
                     let point = ((t - 0.42) / 0.58).max(0.0);
-                    let wedge = (s.root + (1.0 - s.root) * grow * (2.0 - grow))
-                        * (1.0 - point.powf(1.35)).max(0.0);
+                    let wedge = (s.root + (1.0 - s.root) * grow * (2.0 - grow)) * (1.0 - point.powf(1.35)).max(0.0);
                     let wide = s.width * 0.5 * (even + (wedge - even) * s.wedge.clamp(0.0, 1.0));
                     // A little room beside it for a smooth edge.
                     let room = wide + 1.5;
@@ -794,18 +586,8 @@ impl Making<'_> {
                         self.corners.push(Corner {
                             pos: self.place(q).to_array(),
                             uv: [t, v * room],
-                            info: [
-                                pull(p),
-                                s.sway * t * t,
-                                part.depth * self.unit,
-                                (2 + color * 2) as f32 + s.fine as u32 as f32,
-                            ],
-                            more: [
-                                (s.width * 0.5).floor() + seed.min(0.999),
-                                s.tone,
-                                s.shine,
-                                wide,
-                            ],
+                            info: [pull(p), s.sway * t * t, part.depth * self.unit, (2 + color * 2) as f32 + s.fine as u32 as f32],
+                            more: [(s.width * 0.5).floor() + seed.min(0.999), s.tone, s.shine, wide],
                             bones,
                             side: [side.x, -side.y],
                         });
@@ -826,60 +608,25 @@ fn rig(file: &File, unit: f32, middle: Vec2, names: &HashMap<&str, u32>) -> Resu
         let at = file.bones[i].at;
         Vec3::new(at[0] - file.feet[0], file.feet[1] - at[1], 0.0) * unit
     };
-    let mut raw = Raw {
-        skin: true,
-        ..Default::default()
-    };
+    let mut raw = Raw { skin: true, ..Default::default() };
     for (i, b) in file.bones.iter().enumerate() {
         let parent = match &b.parent {
-            Some(p) => Some(
-                *names
-                    .get(p.as_str())
-                    .filter(|p| (**p as usize) < i)
-                    .ok_or_else(|| {
-                        format!(
-                            "the parent of the bone '{}' must come before it in the list",
-                            b.name
-                        )
-                    })?,
-            ),
+            Some(p) => Some(*names.get(p.as_str()).filter(|p| (**p as usize) < i).ok_or_else(|| format!("the parent of the bone '{}' must come before it in the list", b.name))?),
             None => None,
         };
         let from = parent.map_or(Vec3::ZERO, |p| spot(p as usize));
-        raw.rest
-            .push(Place::new(spot(i) - from, Quat::IDENTITY, Vec3::ONE));
-        raw.bones.push(Bone {
-            name: b.name.clone(),
-            parent: parent.map(|p| p as u16),
-        });
+        raw.rest.push(Place::new(spot(i) - from, Quat::IDENTITY, Vec3::ONE));
+        raw.bones.push(Bone { name: b.name.clone(), parent: parent.map(|p| p as u16) });
     }
-    raw.joints = raw
-        .globals()
-        .iter()
-        .enumerate()
-        .map(|(i, m)| (i as u16, m.inverse()))
-        .collect();
+    raw.joints = raw.globals().iter().enumerate().map(|(i, m)| (i as u16, m.inverse())).collect();
     for a in &file.animations {
         if !(0.05..=crate::rig::LONGEST).contains(&a.seconds) {
-            return Err(format!(
-                "the animation '{}' must take from 0.05 to {} seconds",
-                a.name,
-                crate::rig::LONGEST
-            ));
+            return Err(format!("the animation '{}' must take from 0.05 to {} seconds", a.name, crate::rig::LONGEST));
         }
         for (bone, keys) in &a.keys {
             let in_order = keys.windows(2).all(|k| k[0].first() < k[1].first());
-            if !names.contains_key(bone.as_str())
-                || keys.is_empty()
-                || !in_order
-                || keys
-                    .iter()
-                    .any(|k| !(2..=4).contains(&k.len()) || k.iter().any(|v| !v.is_finite()))
-            {
-                return Err(format!(
-                    "the animation '{}' has keys for '{bone}' that don't fit: each is [part of the time from 0 to 1, degrees], in order, for a bone that is there",
-                    a.name
-                ));
+            if !names.contains_key(bone.as_str()) || keys.is_empty() || !in_order || keys.iter().any(|k| !(2..=4).contains(&k.len()) || k.iter().any(|v| !v.is_finite())) {
+                return Err(format!("the animation '{}' has keys for '{bone}' that don't fit: each is [part of the time from 0 to 1, degrees], in order, for a bone that is there", a.name));
             }
         }
         let frames = (a.seconds * RATE).ceil().max(1.0) as usize;
@@ -896,12 +643,7 @@ fn rig(file: &File, unit: f32, middle: Vec2, names: &HashMap<&str, u32>) -> Resu
                 places.push(p);
             }
         }
-        raw.clips.push(Clip {
-            name: a.name.clone(),
-            seconds: a.seconds,
-            speed: 0.0,
-            places,
-        });
+        raw.clips.push(Clip { name: a.name.clone(), seconds: a.seconds, speed: 0.0, places });
     }
     // The stand-in shape in `mesh` hangs on the first and the last bone.
     let last = file.bones.len() as u16 - 1;
@@ -915,13 +657,7 @@ fn rig(file: &File, unit: f32, middle: Vec2, names: &HashMap<&str, u32>) -> Resu
 /// Smoothly from key to key. Animations that go round flow from the last key into the first.
 fn between(keys: &[Vec<f32>], t: f32, round: bool) -> Vec3 {
     let n = keys.len();
-    let value = |k: &[f32]| {
-        Vec3::new(
-            k[1],
-            k.get(2).copied().unwrap_or(0.0),
-            k.get(3).copied().unwrap_or(0.0),
-        )
-    };
+    let value = |k: &[f32]| Vec3::new(k[1], k.get(2).copied().unwrap_or(0.0), k.get(3).copied().unwrap_or(0.0));
     // The last key of a round is the first one again.
     let closed = round && n > 2 && keys[n - 1][0] - keys[0][0] > 0.999;
     let count = if closed { n as isize - 1 } else { n as isize };
@@ -949,64 +685,37 @@ fn between(keys: &[Vec<f32>], t: f32, round: bool) -> Vec3 {
     let (d, u) = (t1 - t0, (t - t0) / (t1 - t0));
     let (m0, m1) = (slope(i) * d, slope(i + 1) * d);
     let (u2, u3) = (u * u, u * u * u);
-    a * (2.0 * u3 - 3.0 * u2 + 1.0)
-        + m0 * (u3 - 2.0 * u2 + u)
-        + b * (3.0 * u2 - 2.0 * u3)
-        + m1 * (u3 - u2)
+    a * (2.0 * u3 - 3.0 * u2 + 1.0) + m0 * (u3 - 2.0 * u2 + u) + b * (3.0 * u2 - 2.0 * u3) + m1 * (u3 - u2)
 }
 
 pub fn open(folder: &Path) -> Result<Model, String> {
-    let name = folder
-        .file_name()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .to_string();
+    let name = folder.file_name().unwrap_or_default().to_string_lossy().to_string();
     read(folder).map_err(|e| format!("the drawing '{name}': {e}"))
 }
 
 fn read(folder: &Path) -> Result<Model, String> {
     let text = std::fs::read_to_string(folder.join(FILE)).map_err(|e| e.to_string())?;
     let file: File = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-    let art = file
-        .art
-        .as_ref()
-        .map(|f| std::fs::read(inside(folder, f)?).map_err(|e| format!("{f}: {e}")))
-        .transpose()?;
+    let art = file.art.as_ref().map(|f| std::fs::read(inside(folder, f)?).map_err(|e| format!("{f}: {e}"))).transpose()?;
     build(folder, file, art.as_deref())
 }
 
 /// A drawing made by the engine itself, with its SVG art.
 pub fn made(file: serde_json::Value, art: &[u8]) -> Result<Model, String> {
-    build(
-        Path::new(""),
-        serde_json::from_value(file).map_err(|e| e.to_string())?,
-        Some(art),
-    )
+    build(Path::new(""), serde_json::from_value(file).map_err(|e| e.to_string())?, Some(art))
 }
 
 fn inside(folder: &Path, f: &str) -> Result<std::path::PathBuf, String> {
-    let (stem, end) = f
-        .rsplit_once('.')
-        .ok_or_else(|| format!("'{f}' is not the name of a file"))?;
+    let (stem, end) = f.rsplit_once('.').ok_or_else(|| format!("'{f}' is not the name of a file"))?;
     plain_name(stem)?;
     plain_name(end)?;
     Ok(folder.join(f))
 }
 
 fn build(folder: &Path, file: File, art: Option<&[u8]>) -> Result<Model, String> {
-    let numbers = [
-        file.height,
-        file.top,
-        file.feet[0],
-        file.feet[1],
-        file.sharpness,
-    ];
+    let numbers = [file.height, file.top, file.feet[0], file.feet[1], file.sharpness];
     let tall = file.feet[1] - file.top;
-    if numbers.iter().any(|v| !v.is_finite())
-        || !(0.01..=5000.0).contains(&file.height)
-        || tall < 1.0
-        || !(0.01..=20.0).contains(&file.sharpness)
-    {
+    if numbers.iter().any(|v| !v.is_finite()) || !(0.01..=5000.0).contains(&file.height) || tall < 1.0 || !(0.01..=20.0).contains(&file.sharpness) {
         return Err("height, sharpness, or the way from top down to feet is out of range".into());
     }
     if file.parts.is_empty() {
@@ -1014,177 +723,86 @@ fn build(folder: &Path, file: File, art: Option<&[u8]>) -> Result<Model, String>
     }
     let unit = file.height / tall;
     let middle = Vec2::new(0.0, file.height * 0.5);
-    let names: HashMap<&str, u32> = file
-        .bones
-        .iter()
-        .enumerate()
-        .map(|(i, b)| (b.name.as_str(), i as u32))
-        .collect();
+    let names: HashMap<&str, u32> = file.bones.iter().enumerate().map(|(i, b)| (b.name.as_str(), i as u32)).collect();
     if names.len() < file.bones.len() || file.bones.len() > 250 {
         return Err("two bones have the same name, or there are more than 250".into());
     }
     if file.faces.len() > 16 {
         return Err("it has more than 16 faces".into());
     }
-    let read =
-        |a| usvg::Tree::from_data_nested(a, &usvg::Options::default(), &usvg::Resolvers::default());
-    let tree = art
-        .map(read)
-        .transpose()
-        .map_err(|e| format!("{}: {e}", file.art.as_deref().unwrap_or("its art")))?;
+    let read = |a| usvg::Tree::from_data_nested(a, &usvg::Options::default(), &usvg::Resolvers::default());
+    let tree = art.map(read).transpose().map_err(|e| format!("{}: {e}", file.art.as_deref().unwrap_or("its art")))?;
     // Drawing the parts takes the longest, so they are all drawn at once.
     let mut drawn: Vec<Option<(RgbaImage, Vec2, Vec2, RgbaImage)>> = std::thread::scope(|t| {
-        let all: Vec<_> = file
-            .parts
-            .iter()
-            .map(|part| {
-                let (tree, file) = (&tree, &file);
-                t.spawn(move || -> Result<_, String> {
-                    let much = part
-                        .relief
-                        .unwrap_or(if part.light > 0.0 || part.lid.is_some() {
-                            0.0
-                        } else {
-                            1.0
-                        })
-                        .clamp(0.0, 4.0);
-                    let Some(p) = &part.picture else {
-                        return Ok(None);
-                    };
-                    if [".png", ".webp", ".jpg", ".jpeg"]
-                        .iter()
-                        .any(|e| p.to_lowercase().ends_with(e))
-                    {
-                        let mut image = crate::surface::open_picture(&inside(folder, p)?)?;
-                        covered(&mut image, false);
-                        let size = Vec2::new(image.width() as f32, image.height() as f32)
-                            * part.scale.unwrap_or(1.0);
-                        let lean = relief(&image, much);
-                        return Ok(Some((image, Vec2::from(part.at), size, lean)));
-                    }
-                    let node = tree.as_ref().and_then(|t| t.node_by_id(p)).ok_or_else(|| {
-                        format!("there is no group with the id '{p}' in its SVG file")
-                    })?;
-                    let empty = || format!("the group '{p}' is empty");
-                    let seen = node.abs_layer_bounding_box().ok_or_else(empty)?;
-                    // In the units in which the group is written, whatever the view box of the file is.
-                    let own = if let usvg::Node::Group(g) = node {
-                        g.transform()
-                    } else {
-                        Default::default()
-                    };
-                    let around = own
-                        .invert()
-                        .and_then(|o| node.abs_transform().pre_concat(o).invert())
-                        .ok_or_else(empty)?;
-                    let b = seen.transform(around).ok_or_else(empty)?;
-                    let k = file.sharpness;
-                    let (w, h) = ((b.width() * k).ceil() + 2.0, (b.height() * k).ceil() + 2.0);
-                    let too_large = || format!("the group '{p}' is too large. Lower 'sharpness'");
-                    if w > (SHEET - GAP * 2) as f32 || h > (SHEET - GAP * 2) as f32 {
-                        return Err(too_large());
-                    }
-                    let mut map =
-                        tiny_skia::Pixmap::new(w as u32, h as u32).ok_or_else(too_large)?;
-                    resvg::render_node(
-                        node,
-                        tiny_skia::Transform::from_scale(k, k)
-                            .post_translate(1.0, 1.0)
-                            .pre_translate(seen.x() - b.x(), seen.y() - b.y()),
-                        &mut map.as_mut(),
-                    );
-                    let mut image = RgbaImage::from_raw(w as u32, h as u32, map.take())
-                        .ok_or_else(too_large)?;
-                    covered(&mut image, true);
-                    // What is cut away by a clip path still counts in the bounds above, so go by what can be seen.
-                    let (x, y, w, h) = seen_part(&image).ok_or_else(empty)?;
-                    let image = image::imageops::crop_imm(&image, x, y, w, h).to_image();
+        let all: Vec<_> = file.parts.iter().map(|part| {
+            let (tree, file) = (&tree, &file);
+            t.spawn(move || -> Result<_, String> {
+                let much = part.relief.unwrap_or(if part.light > 0.0 || part.lid.is_some() { 0.0 } else { 1.0 }).clamp(0.0, 4.0);
+                let Some(p) = &part.picture else { return Ok(None) };
+                if [".png", ".webp", ".jpg", ".jpeg"].iter().any(|e| p.to_lowercase().ends_with(e)) {
+                    let mut image = crate::surface::open_picture(&inside(folder, p)?)?;
+                    covered(&mut image, false);
+                    let size = Vec2::new(image.width() as f32, image.height() as f32) * part.scale.unwrap_or(1.0);
                     let lean = relief(&image, much);
-                    Ok(Some((
-                        image,
-                        Vec2::new(b.x(), b.y()) + (Vec2::new(x as f32, y as f32) - 1.0) / k,
-                        Vec2::new(w as f32, h as f32) / k,
-                        lean,
-                    )))
-                })
+                    return Ok(Some((image, Vec2::from(part.at), size, lean)));
+                }
+                let node = tree.as_ref().and_then(|t| t.node_by_id(p)).ok_or_else(|| format!("there is no group with the id '{p}' in its SVG file"))?;
+                let empty = || format!("the group '{p}' is empty");
+                let seen = node.abs_layer_bounding_box().ok_or_else(empty)?;
+                // In the units in which the group is written, whatever the view box of the file is.
+                let own = if let usvg::Node::Group(g) = node { g.transform() } else { Default::default() };
+                let around = own.invert().and_then(|o| node.abs_transform().pre_concat(o).invert()).ok_or_else(empty)?;
+                let b = seen.transform(around).ok_or_else(empty)?;
+                let k = file.sharpness;
+                let (w, h) = ((b.width() * k).ceil() + 2.0, (b.height() * k).ceil() + 2.0);
+                let too_large = || format!("the group '{p}' is too large. Lower 'sharpness'");
+                if w > (SHEET - GAP * 2) as f32 || h > (SHEET - GAP * 2) as f32 {
+                    return Err(too_large());
+                }
+                let mut map = tiny_skia::Pixmap::new(w as u32, h as u32).ok_or_else(too_large)?;
+                resvg::render_node(node, tiny_skia::Transform::from_scale(k, k).post_translate(1.0, 1.0).pre_translate(seen.x() - b.x(), seen.y() - b.y()), &mut map.as_mut());
+                let mut image = RgbaImage::from_raw(w as u32, h as u32, map.take()).ok_or_else(too_large)?;
+                covered(&mut image, true);
+                // What is cut away by a clip path still counts in the bounds above, so go by what can be seen.
+                let (x, y, w, h) = seen_part(&image).ok_or_else(empty)?;
+                let image = image::imageops::crop_imm(&image, x, y, w, h).to_image();
+                let lean = relief(&image, much);
+                Ok(Some((image, Vec2::new(b.x(), b.y()) + (Vec2::new(x as f32, y as f32) - 1.0) / k, Vec2::new(w as f32, h as f32) / k, lean)))
             })
-            .collect();
-        all.into_iter()
-            .map(|h| h.join().unwrap_or(Err("a part could not be drawn".into())))
-            .collect::<Result<_, _>>()
+        }).collect();
+        all.into_iter().map(|h| h.join().unwrap_or(Err("a part could not be drawn".into()))).collect::<Result<_, _>>()
     })?;
     if file.depth_shade > 0.0 {
         deepen(&file, &mut drawn);
     }
-    let widest = drawn
-        .iter()
-        .flatten()
-        .map(|d| d.0.width() + GAP * 2)
-        .max()
-        .unwrap_or(1);
-    let dots: f32 = drawn
-        .iter()
-        .flatten()
-        .map(|d| (d.0.width() + GAP * 2) as f32 * (d.0.height() + GAP * 2) as f32)
-        .sum();
-    let wide = widest
-        .max((dots * 1.3).sqrt() as u32)
-        .next_multiple_of(256)
-        .min(SHEET);
-    let mut sheet = Sheet {
-        image: RgbaImage::new(wide, 2),
-        at: (0, 0),
-        row: 0,
-    };
-    let mut leans = Sheet {
-        image: RgbaImage::new(wide, 2),
-        at: (0, 0),
-        row: 0,
-    };
+    let widest = drawn.iter().flatten().map(|d| d.0.width() + GAP * 2).max().unwrap_or(1);
+    let dots: f32 = drawn.iter().flatten().map(|d| (d.0.width() + GAP * 2) as f32 * (d.0.height() + GAP * 2) as f32).sum();
+    let wide = widest.max((dots * 1.3).sqrt() as u32).next_multiple_of(256).min(SHEET);
+    let mut sheet = Sheet { image: RgbaImage::new(wide, 2), at: (0, 0), row: 0 };
+    let mut leans = Sheet { image: RgbaImage::new(wide, 2), at: (0, 0), row: 0 };
     let mut places = vec![None; drawn.len()];
     // The highest first, which leaves the least room between them.
     let mut order: Vec<usize> = (0..drawn.len()).filter(|i| drawn[*i].is_some()).collect();
     order.sort_by_key(|i| std::cmp::Reverse(drawn[*i].as_ref().map_or(0, |d| d.0.height())));
     for i in order {
-        places[i] = drawn[i]
-            .as_ref()
-            .map(|d| leans.put(&d.3).and(sheet.put(&d.0)))
-            .transpose()?;
+        places[i] = drawn[i].as_ref().map(|d| leans.put(&d.3).and(sheet.put(&d.0))).transpose()?;
     }
-    let mut m = Making {
-        file: &file,
-        unit,
-        middle,
-        names,
-        corners: vec![],
-        indices: vec![],
-    };
+    let mut m = Making { file: &file, unit, middle, names, corners: vec![], indices: vec![] };
     let mut luck = Chance(7);
     for (i, part) in file.parts.iter().enumerate() {
         if let (Some((image, at, size, _)), Some(uv)) = (&drawn[i], places[i]) {
             match part.fly {
-                Some(_) if !file.bones.is_empty() => {
-                    return Err("figures with bones can't have parts that fly".into());
-                }
+                Some(_) if !file.bones.is_empty() => return Err("figures with bones can't have parts that fly".into()),
                 Some(f) => m.flying(f, image, *size, uv, &mut luck),
                 None => m.picture(part, image, *at, *size, uv)?,
             }
         }
-        m.hair(part, &mut luck)
-            .map_err(|e| format!("part {}: {e}", i + 1))?;
+        m.hair(part, &mut luck).map_err(|e| format!("part {}: {e}", i + 1))?;
         if m.corners.len() > MAX_CORNERS {
             return Err("it has too much hair".into());
         }
     }
-    if m.indices.is_empty()
-        || m.corners.iter().any(|c| {
-            !c.pos
-                .iter()
-                .chain(&c.info)
-                .chain(&c.more)
-                .all(|v| v.is_finite())
-        })
-    {
+    if m.indices.is_empty() || m.corners.iter().any(|c| !c.pos.iter().chain(&c.info).chain(&c.more).all(|v| v.is_finite())) {
         return Err("it is empty, or a number in it is out of range".into());
     }
     let size = Vec2::new(sheet.image.width() as f32, sheet.image.height() as f32);
@@ -1193,22 +811,10 @@ fn build(folder: &Path, file: File, art: Option<&[u8]>) -> Result<Model, String>
     }
     let wide = m.corners.iter().fold(0.0f32, |a, c| a.max(c.pos[0].abs())) * 2.0;
     let figure = !file.bones.is_empty();
-    let size = if figure {
-        Vec3::new(wide.min(file.height * 0.5), file.height, file.height * 0.25)
-    } else {
-        Vec3::new(wide, file.height, 0.02)
-    };
+    let size = if figure { Vec3::new(wide.min(file.height * 0.5), file.height, file.height * 0.25) } else { Vec3::new(wide, file.height, 0.02) };
     // What everything else in the engine sees of it, such as physics and clicking.
     let mesh = Mesh {
-        vertices: [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]
-            .map(|[x, y]| Vertex {
-                pos: [x, y, 0.0],
-                normal: [0.0, 0.0, 1.0],
-                tangent: [1.0, 0.0, 0.0],
-                uv: [x + 0.5, 0.5 - y],
-                part: 0,
-            })
-            .to_vec(),
+        vertices: [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(|[x, y]| Vertex { pos: [x, y, 0.0], normal: [0.0, 0.0, 1.0], tangent: [1.0, 0.0, 0.0], uv: [x + 0.5, 0.5 - y], part: 0 }).to_vec(),
         indices: vec![0, 1, 2, 0, 2, 3],
         ..Default::default()
     };
@@ -1219,37 +825,10 @@ fn build(folder: &Path, file: File, art: Option<&[u8]>) -> Result<Model, String>
     } else {
         None
     };
-    let colors = file
-        .colors
-        .values()
-        .map(|c| c.map(|c| c.linear().extend(1.0)))
-        .collect();
-    let about = if file.source.is_empty() {
-        file.about.clone()
-    } else {
-        format!("{} ({})", file.about, file.source)
-    };
-    let drawing = Drawing {
-        corners: m.corners,
-        indices: m.indices,
-        relief: crate::render::halve(&leans.image),
-        shadow: file.shadow,
-        sheet: sheet.image,
-        colors,
-        figure,
-        faces: file.faces.clone(),
-        about,
-    };
-    Ok(Model {
-        mesh,
-        size,
-        parts: vec![],
-        surfaces: vec![],
-        centre: Vec3::ZERO,
-        lamps: vec![],
-        rig,
-        drawing: Some(Arc::new(drawing)),
-    })
+    let colors = file.colors.values().map(|c| c.map(|c| c.linear().extend(1.0))).collect();
+    let about = if file.source.is_empty() { file.about.clone() } else { format!("{} ({})", file.about, file.source) };
+    let drawing = Drawing { corners: m.corners, indices: m.indices, relief: crate::render::halve(&leans.image), shadow: file.shadow, sheet: sheet.image, colors, figure, faces: file.faces.clone(), about };
+    Ok(Model { mesh, size, parts: vec![], surfaces: vec![], centre: Vec3::ZERO, lamps: vec![], rig, drawing: Some(Arc::new(drawing)) })
 }
 
 #[cfg(test)]
@@ -1269,8 +848,7 @@ pub mod tests {
     }"##;
 
     fn made(name: &str, text: &str) -> Result<Model, String> {
-        let folder =
-            std::env::temp_dir().join(format!("railshot-drawing-{name}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("railshot-drawing-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join(FILE), text).unwrap();
         std::fs::write(folder.join("art.svg"), ART).unwrap();
@@ -1288,51 +866,22 @@ pub mod tests {
         let body: Vec<_> = d.corners.iter().filter(|c| c.info[3] == 0.0).collect();
         let low = body.iter().fold(f32::MAX, |a, c| a.min(c.pos[1]));
         assert!((low + 1.0 - 0.4).abs() < 0.03, "{low}");
-        assert!(
-            body.iter().any(|c| c.info[0] == 0.0) && body.iter().any(|c| c.info[0] == 1.0),
-            "it bends at the leg"
-        );
-        assert!(
-            d.corners.iter().filter(|c| c.info[3] >= 2.0).count() > 60,
-            "there are fine strands of hair"
-        );
+        assert!(body.iter().any(|c| c.info[0] == 0.0) && body.iter().any(|c| c.info[0] == 1.0), "it bends at the leg");
+        assert!(d.corners.iter().filter(|c| c.info[3] >= 2.0).count() > 60, "there are fine strands of hair");
         let half = d.sheet.pixels().find(|p| p.0[3] > 100).unwrap().0;
-        assert!(
-            (half[0] as i32 - 188).abs() < 3 && half[3] == 128,
-            "half of full red light is 188: {half:?}"
-        );
+        assert!((half[0] as i32 - 188).abs() < 3 && half[3] == 128, "half of full red light is 188: {half:?}");
     }
 
     #[test]
     fn round_parts_lean_outwards_and_clipped_ones_stay_small() {
-        let p = RgbaImage::from_fn(60, 60, |x, y| {
-            image::Rgba([
-                128,
-                128,
-                128,
-                if (x as i32 - 30).pow(2) + (y as i32 - 30).pow(2) < 600 {
-                    255
-                } else {
-                    0
-                },
-            ])
-        });
+        let p = RgbaImage::from_fn(60, 60, |x, y| image::Rgba([128, 128, 128, if (x as i32 - 30).pow(2) + (y as i32 - 30).pow(2) < 600 { 255 } else { 0 }]));
         let r = relief(&p, 1.0);
         let (left, right, top) = (r[(7, 30)].0[0], r[(53, 30)].0[0], r[(30, 7)].0[1]);
-        assert!(
-            left < 100 && right > 156 && top < 100,
-            "its edges lean away from the middle: {left} {right} {top}"
-        );
+        assert!(left < 100 && right > 156 && top < 100, "its edges lean away from the middle: {left} {right} {top}");
         assert!((r[(30, 30)].0[0] as i32 - 128).abs() < 6 && r[(30, 30)].0[2] > 240);
         // Tiles that fit together have no edge where they meet.
-        let full = relief(
-            &RgbaImage::from_pixel(40, 40, image::Rgba([90, 90, 90, 255])),
-            1.0,
-        );
-        assert!(
-            full.pixels()
-                .all(|p| (p.0[0] as i32 - 128).abs() < 2 && (p.0[1] as i32 - 128).abs() < 2)
-        );
+        let full = relief(&RgbaImage::from_pixel(40, 40, image::Rgba([90, 90, 90, 255])), 1.0);
+        assert!(full.pixels().all(|p| (p.0[0] as i32 - 128).abs() < 2 && (p.0[1] as i32 - 128).abs() < 2));
         assert_eq!(seen_part(&p), Some((5, 5, 51, 51)));
         assert_eq!(seen_part(&RgbaImage::new(4, 4)), None);
     }
@@ -1342,10 +891,7 @@ pub mod tests {
         let text = r##"{ "height": 1, "top": -100, "feet": [0, 0], "colors": { "g": ["#111111", "#222222", "#333333", "#444444", "#555555", "#666666"] },
             "parts": [{ "hair": [{ "points": [[0, 0], [2, -50], [5, -100]], "width": 4, "fine": 0 }], "color": "g" }] }"##;
         let d = made("grass", text).unwrap().drawing.unwrap();
-        assert!(
-            d.sheet.height() > 0 && d.relief.width() > 0 && d.relief.height() > 0,
-            "the graphics card can't hold a picture without a size"
-        );
+        assert!(d.sheet.height() > 0 && d.relief.width() > 0 && d.relief.height() > 0, "the graphics card can't hold a picture without a size");
     }
 
     #[test]
@@ -1355,18 +901,11 @@ pub mod tests {
         ] }"##;
         let d = made("flies", text).unwrap().drawing.unwrap();
         assert!(!d.figure);
-        assert!(
-            d.corners
-                .iter()
-                .any(|c| c.info[3] == 0.0 && c.more[1] == 0.5 && c.more[2] == 0.2)
-        );
+        assert!(d.corners.iter().any(|c| c.info[3] == 0.0 && c.more[1] == 0.5 && c.more[2] == 0.2));
         let petals: Vec<_> = d.corners.iter().filter(|c| c.info[3] < 0.0).collect();
         assert_eq!(petals.len(), 12 * 4);
         // They start inside their room, which is 4 by 2 metres, and sink.
-        assert!(petals.iter().all(|c| c.more[0].abs() <= 2.0
-            && c.more[1].abs() <= 1.0
-            && c.info[1] < 0.0
-            && c.bones[0].abs_diff(400) < 3));
+        assert!(petals.iter().all(|c| c.more[0].abs() <= 2.0 && c.more[1].abs() <= 1.0 && c.info[1] < 0.0 && c.bones[0].abs_diff(400) < 3));
     }
 
     #[test]
@@ -1378,21 +917,12 @@ pub mod tests {
         let (back, ahead) = (&r.clips[0].places[1], &r.clips[0].places[15 * 2 + 1]);
         assert!(back.turned().to_scaled_axis().z < -0.3 && ahead.turned().to_scaled_axis().z > 0.3);
         let f = r.figure(&r.clips[0].places[30..32]);
-        assert!(
-            foot(&f) > 0.1,
-            "a turn above 0 brings the foot ahead: {}",
-            foot(&f)
-        );
+        assert!(foot(&f) > 0.1, "a turn above 0 brings the foot ahead: {}", foot(&f));
     }
 
     #[test]
     fn keys_flow_round() {
-        let keys = vec![
-            vec![0.0, 0.0],
-            vec![0.25, 10.0],
-            vec![0.75, -10.0],
-            vec![1.0, 0.0],
-        ];
+        let keys = vec![vec![0.0, 0.0], vec![0.25, 10.0], vec![0.75, -10.0], vec![1.0, 0.0]];
         let at = |t| between(&keys, t, true).x;
         assert!((at(0.0) - at(1.0)).abs() < 1e-4 && (at(0.25) - 10.0).abs() < 1e-4);
         let (before, after) = (at(1.0) - at(0.99), at(0.01) - at(0.0));

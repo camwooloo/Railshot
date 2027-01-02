@@ -32,21 +32,14 @@ pub struct Settings {
 impl Settings {
     pub fn load(root: &Path) -> Result<Self, String> {
         match std::fs::read_to_string(root.join("discord.json")) {
-            Ok(text) => serde_json::from_str::<Self>(&text)
-                .map_err(|e| e.to_string())
-                .and_then(Self::checked)
-                .map_err(|e| format!("discord.json: {e}")),
+            Ok(text) => serde_json::from_str::<Self>(&text).map_err(|e| e.to_string()).and_then(Self::checked).map_err(|e| format!("discord.json: {e}")),
             Err(_) => Ok(Self::default()),
         }
     }
     pub fn checked(self) -> Result<Self, String> {
         let id = &self.application_id;
-        if !id.is_empty()
-            && !(id.len() <= 20 && id.len() >= 17 && id.bytes().all(|b| b.is_ascii_digit()))
-        {
-            return Err(
-                "application_id is the long number from discord.com/developers/applications".into(),
-            );
+        if !id.is_empty() && !(id.len() <= 20 && id.len() >= 17 && id.bytes().all(|b| b.is_ascii_digit())) {
+            return Err("application_id is the long number from discord.com/developers/applications".into());
         }
         Ok(self)
     }
@@ -109,9 +102,7 @@ pub struct Presence {
 }
 
 fn seconds_now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 impl Shown {
@@ -120,14 +111,8 @@ impl Shown {
             return Err("Discord shows two buttons at most".into());
         }
         for b in &self.buttons {
-            if b.label.is_empty()
-                || b.label.chars().count() > 32
-                || !b.url.starts_with("https://")
-                || b.url.len() > 512
-            {
-                return Err(
-                    "a button needs a label of up to 32 letters and an https:// address".into(),
-                );
+            if b.label.is_empty() || b.label.chars().count() > 32 || !b.url.starts_with("https://") || b.url.len() > 512 {
+                return Err("a button needs a label of up to 32 letters and an https:// address".into());
             }
         }
         if self.ends_in.is_some_and(|e| !(0.0..=8.64e6).contains(&e)) {
@@ -139,9 +124,7 @@ impl Shown {
 impl Party {
     pub fn check(&self) -> Result<(), String> {
         if self.id.is_empty() || self.id.len() > LONGEST || self.code.len() > LONGEST {
-            return Err(format!(
-                "a party needs an id, and id and code have up to {LONGEST} letters"
-            ));
+            return Err(format!("a party needs an id, and id and code have up to {LONGEST} letters"));
         }
         if self.size == 0 || self.size > self.max {
             return Err("a party needs a size of at least 1, and a max that isn't smaller".into());
@@ -169,27 +152,14 @@ impl Presence {
             let t: String = t.chars().take(LONGEST).collect();
             (t.trim().chars().count() >= 2).then_some(t)
         };
-        let or = |a: &str, b: &str| {
-            if a.is_empty() {
-                b.to_string()
-            } else {
-                a.to_string()
-            }
-        };
+        let or = |a: &str, b: &str| if a.is_empty() { b.to_string() } else { a.to_string() };
         let mut a = json!({ "type": 0, "instance": false });
         let mut put = |k: &str, v: Option<String>| {
             if let Some(v) = v {
                 a[k] = v.into();
             }
         };
-        put(
-            "details",
-            words(if s.details.is_empty() && s.state.is_empty() {
-                scene
-            } else {
-                &s.details
-            }),
-        );
+        put("details", words(if s.details.is_empty() && s.state.is_empty() { scene } else { &s.details }));
         put("state", words(&s.state));
         a["timestamps"] = match self.ends_at {
             Some(end) => json!({ "end": end }),
@@ -197,10 +167,8 @@ impl Presence {
         };
         let mut pictures = json!({});
         for (k, v) in [
-            ("large_image", or(&s.image, &settings.image)),
-            ("large_text", or(&s.image_text, &settings.image_text)),
-            ("small_image", s.small_image.clone()),
-            ("small_text", s.small_image_text.clone()),
+            ("large_image", or(&s.image, &settings.image)), ("large_text", or(&s.image_text, &settings.image_text)),
+            ("small_image", s.small_image.clone()), ("small_text", s.small_image_text.clone()),
         ] {
             if let Some(v) = words(&v) {
                 pictures[k] = v.into();
@@ -252,9 +220,7 @@ impl Discord {
         // For trying things out against a stand-in instead of the real Discord.
         let pipes = match std::env::var("RAILSHOT_DISCORD_PIPE") {
             Ok(p) => vec![p],
-            Err(_) => (0..10)
-                .map(|i| format!(r"\\.\pipe\discord-ipc-{i}"))
-                .collect(),
+            Err(_) => (0..10).map(|i| format!(r"\\.\pipe\discord-ipc-{i}")).collect(),
         };
         Self::with(application, pipes, BETWEEN_CHANGES)
     }
@@ -264,18 +230,8 @@ impl Discord {
         let (tell, news) = mpsc::channel();
         let state = Arc::new(Mutex::new(State::default()));
         let (id, shared) = (application.to_string(), state.clone());
-        let _ = std::thread::Builder::new()
-            .name("discord".into())
-            .spawn(move || talk(&id, &pipes, pause, &heard, &tell, &shared));
-        Self {
-            application: application.into(),
-            say,
-            news,
-            state,
-            last: None,
-            looked: None,
-            since: seconds_now(),
-        }
+        let _ = std::thread::Builder::new().name("discord".into()).spawn(move || talk(&id, &pipes, pause, &heard, &tell, &shared));
+        Self { application: application.into(), say, news, state, last: None, looked: None, since: seconds_now() }
     }
 
     pub fn state(&self) -> State {
@@ -284,10 +240,7 @@ impl Discord {
 
     /// Pass on what changed, in both directions, a few times a second.
     pub fn update(&mut self, p: &mut Presence, settings: &Settings, scene: &str) {
-        if self
-            .looked
-            .is_some_and(|l| l.elapsed() < Duration::from_millis(100))
-        {
+        if self.looked.is_some_and(|l| l.elapsed() < Duration::from_millis(100)) {
             return;
         }
         self.looked = Some(Instant::now());
@@ -321,14 +274,7 @@ mod pipe {
     use std::{ffi::c_void, fs::File, io, os::windows::io::AsRawHandle, ptr::null_mut};
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        fn PeekNamedPipe(
-            pipe: *mut c_void,
-            buffer: *mut c_void,
-            size: u32,
-            read: *mut u32,
-            waiting: *mut u32,
-            left: *mut u32,
-        ) -> i32;
+        fn PeekNamedPipe(pipe: *mut c_void, buffer: *mut c_void, size: u32, read: *mut u32, waiting: *mut u32, left: *mut u32) -> i32;
     }
     pub fn open(name: &str) -> io::Result<File> {
         File::options().read(true).write(true).open(name)
@@ -337,30 +283,15 @@ mod pipe {
     pub fn waiting(f: &File) -> io::Result<usize> {
         let mut n = 0;
         // SAFETY: the handle is open as long as the file, and only the number is asked for.
-        let ok = unsafe {
-            PeekNamedPipe(
-                f.as_raw_handle(),
-                null_mut(),
-                0,
-                null_mut(),
-                &mut n,
-                null_mut(),
-            )
-        };
-        if ok == 0 {
-            Err(io::Error::last_os_error())
-        } else {
-            Ok(n as usize)
-        }
+        let ok = unsafe { PeekNamedPipe(f.as_raw_handle(), null_mut(), 0, null_mut(), &mut n, null_mut()) };
+        if ok == 0 { Err(io::Error::last_os_error()) } else { Ok(n as usize) }
     }
 }
 #[cfg(not(windows))]
 mod pipe {
     use std::{fs::File, io};
     pub fn open(_: &str) -> io::Result<File> {
-        Err(io::Error::other(
-            "Discord is only connected on Windows so far",
-        ))
+        Err(io::Error::other("Discord is only connected on Windows so far"))
     }
     pub fn waiting(_: &File) -> io::Result<usize> {
         Ok(0)
@@ -403,14 +334,7 @@ impl Line {
         }
         let mut all = vec![];
         while self.heard.len() >= 8 {
-            let number = |i: usize| {
-                u32::from_le_bytes([
-                    self.heard[i],
-                    self.heard[i + 1],
-                    self.heard[i + 2],
-                    self.heard[i + 3],
-                ])
-            };
+            let number = |i: usize| u32::from_le_bytes([self.heard[i], self.heard[i + 1], self.heard[i + 2], self.heard[i + 3]]);
             let (kind, size) = (number(0), number(4) as usize);
             if size > 1 << 20 {
                 return Err("Discord sent something that makes no sense".into());
@@ -423,12 +347,7 @@ impl Line {
                 PING => self.send(PONG, &body)?,
                 CLOSE => {
                     let v: Value = serde_json::from_slice(&body).unwrap_or_default();
-                    return Err(v["message"]
-                        .as_str()
-                        .unwrap_or("Discord hung up")
-                        .chars()
-                        .take(200)
-                        .collect());
+                    return Err(v["message"].as_str().unwrap_or("Discord hung up").chars().take(200).collect());
                 }
                 FRAME => all.extend(serde_json::from_slice::<Value>(&body)),
                 _ => {}
@@ -439,14 +358,7 @@ impl Line {
 }
 
 /// The thread that talks to Discord.
-fn talk(
-    application: &str,
-    pipes: &[String],
-    pause: Duration,
-    heard: &mpsc::Receiver<Say>,
-    tell: &mpsc::Sender<News>,
-    state: &Mutex<State>,
-) {
+fn talk(application: &str, pipes: &[String], pause: Duration, heard: &mpsc::Receiver<Say>, tell: &mpsc::Sender<News>, state: &Mutex<State>) {
     let set = |connected: bool, problem: Option<String>| {
         if let Ok(mut s) = state.lock() {
             *s = State { connected, problem };
@@ -459,13 +371,7 @@ fn talk(
     let (mut next_try, mut next_change) = (Instant::now(), Instant::now());
     loop {
         // Asleep while there is nothing to show.
-        let first = if want.is_none() && line.is_none() {
-            heard.recv().map_err(|_| true)
-        } else {
-            heard
-                .recv_timeout(Duration::from_millis(100))
-                .map_err(|e| e == mpsc::RecvTimeoutError::Disconnected)
-        };
+        let first = if want.is_none() && line.is_none() { heard.recv().map_err(|_| true) } else { heard.recv_timeout(Duration::from_millis(100)).map_err(|e| e == mpsc::RecvTimeoutError::Disconnected) };
         match first {
             Ok(s) => {
                 for s in std::iter::once(s).chain(heard.try_iter()) {
@@ -488,19 +394,8 @@ fn talk(
             next_try = Instant::now() + TRY_AGAIN;
             match pipes.iter().find_map(|p| pipe::open(p).ok()) {
                 Some(pipe) => {
-                    let mut l = Line {
-                        pipe,
-                        heard: vec![],
-                        count: 0,
-                    };
-                    if l.send(
-                        HELLO,
-                        json!({ "v": 1, "client_id": application })
-                            .to_string()
-                            .as_bytes(),
-                    )
-                    .is_ok()
-                    {
+                    let mut l = Line { pipe, heard: vec![], count: 0 };
+                    if l.send(HELLO, json!({ "v": 1, "client_id": application }).to_string().as_bytes()).is_ok() {
                         line = Some(l);
                     }
                 }
@@ -527,20 +422,10 @@ fn talk(
                     }
                     (_, Some("ACTIVITY_JOIN_REQUEST")) => {
                         let u = &v["data"]["user"];
-                        let name = if u["global_name"].is_string() {
-                            text(&u["global_name"])
-                        } else {
-                            text(&u["username"])
-                        };
-                        let _ = tell.send(News::Request {
-                            id: text(&u["id"]),
-                            name,
-                        });
+                        let name = if u["global_name"].is_string() { text(&u["global_name"]) } else { text(&u["username"]) };
+                        let _ = tell.send(News::Request { id: text(&u["id"]), name });
                     }
-                    (_, Some("ERROR")) => set(
-                        ready,
-                        Some(text(&v["data"]["message"]).chars().take(200).collect()),
-                    ),
+                    (_, Some("ERROR")) => set(ready, Some(text(&v["data"]["message"]).chars().take(200).collect())),
                     _ => {}
                 }
             }
@@ -572,32 +457,11 @@ pub fn start_from_invites(application: &str, root: &Path) -> Result<(), String> 
     let key = format!(r"HKCU\Software\Classes\discord-{application}");
     let run = format!("\"{}\" --root \"{}\"", exe.display(), root.display());
     for args in [
-        vec![
-            key.clone(),
-            "/ve".into(),
-            "/d".into(),
-            format!("URL:Run game {application} protocol"),
-        ],
-        vec![
-            key.clone(),
-            "/v".into(),
-            "URL Protocol".into(),
-            "/d".into(),
-            String::new(),
-        ],
-        vec![
-            format!(r"{key}\shell\open\command"),
-            "/ve".into(),
-            "/d".into(),
-            run,
-        ],
+        vec![key.clone(), "/ve".into(), "/d".into(), format!("URL:Run game {application} protocol")],
+        vec![key.clone(), "/v".into(), "URL Protocol".into(), "/d".into(), String::new()],
+        vec![format!(r"{key}\shell\open\command"), "/ve".into(), "/d".into(), run],
     ] {
-        let done = std::process::Command::new("reg")
-            .arg("add")
-            .args(&args)
-            .arg("/f")
-            .creation_flags(0x0800_0000)
-            .output();
+        let done = std::process::Command::new("reg").arg("add").args(&args).arg("/f").creation_flags(0x0800_0000).output();
         if !done.is_ok_and(|o| o.status.success()) {
             return Err("Windows could not be told how to start this game from an invite".into());
         }
@@ -616,16 +480,7 @@ mod tests {
 
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        fn CreateNamedPipeW(
-            name: *const u16,
-            open: u32,
-            mode: u32,
-            most: u32,
-            out: u32,
-            inn: u32,
-            wait: u32,
-            security: *const u8,
-        ) -> *mut std::ffi::c_void;
+        fn CreateNamedPipeW(name: *const u16, open: u32, mode: u32, most: u32, out: u32, inn: u32, wait: u32, security: *const u8) -> *mut std::ffi::c_void;
         fn ConnectNamedPipe(pipe: *mut std::ffi::c_void, overlapped: *mut u8) -> i32;
     }
 
@@ -651,19 +506,11 @@ mod tests {
             self.0.read_exact(&mut head).unwrap();
             let mut body = vec![0; u32::from_le_bytes(head[4..].try_into().unwrap()) as usize];
             self.0.read_exact(&mut body).unwrap();
-            (
-                u32::from_le_bytes(head[..4].try_into().unwrap()),
-                serde_json::from_slice(&body).unwrap(),
-            )
+            (u32::from_le_bytes(head[..4].try_into().unwrap()), serde_json::from_slice(&body).unwrap())
         }
         fn say(&mut self, kind: u32, v: Value) {
             let body = v.to_string();
-            let all = [
-                &kind.to_le_bytes()[..],
-                &(body.len() as u32).to_le_bytes(),
-                body.as_bytes(),
-            ]
-            .concat();
+            let all = [&kind.to_le_bytes()[..], &(body.len() as u32).to_le_bytes(), body.as_bytes()].concat();
             self.0.write_all(&all).unwrap();
         }
     }
@@ -673,48 +520,18 @@ mod tests {
         let name = format!(r"\\.\pipe\railshot-test-{}", std::process::id());
         let mut fake = Fake::new(&name);
         let mut d = Discord::with("123456789012345678", vec![name], Duration::from_millis(1));
-        let settings = Settings {
-            image: "logo".into(),
-            ..Default::default()
-        };
-        let mut p = Presence {
-            party: Some(Party {
-                id: "room".into(),
-                size: 2,
-                max: 4,
-                code: "come-in".into(),
-            }),
-            ..Default::default()
-        };
+        let settings = Settings { image: "logo".into(), ..Default::default() };
+        let mut p = Presence { party: Some(Party { id: "room".into(), size: 2, max: 4, code: "come-in".into() }), ..Default::default() };
         d.update(&mut p, &settings, "Old town");
         fake.connect();
-        assert_eq!(
-            fake.hear(),
-            (HELLO, json!({ "v": 1, "client_id": "123456789012345678" }))
-        );
-        fake.say(
-            FRAME,
-            json!({ "cmd": "DISPATCH", "evt": "READY", "data": {} }),
-        );
+        assert_eq!(fake.hear(), (HELLO, json!({ "v": 1, "client_id": "123456789012345678" })));
+        fake.say(FRAME, json!({ "cmd": "DISPATCH", "evt": "READY", "data": {} }));
         assert_eq!(fake.hear().1["evt"], "ACTIVITY_JOIN");
         assert_eq!(fake.hear().1["evt"], "ACTIVITY_JOIN_REQUEST");
         let shown = fake.hear().1;
         assert_eq!(shown["cmd"], "SET_ACTIVITY");
         let a = &shown["args"]["activity"];
-        assert_eq!(
-            (
-                &a["details"],
-                &a["party"]["size"],
-                &a["secrets"]["join"],
-                &a["assets"]["large_image"]
-            ),
-            (
-                &json!("Old town"),
-                &json!([2, 4]),
-                &json!("come-in"),
-                &json!("logo")
-            )
-        );
+        assert_eq!((&a["details"], &a["party"]["size"], &a["secrets"]["join"], &a["assets"]["large_image"]), (&json!("Old town"), &json!([2, 4]), &json!("come-in"), &json!("logo")));
 
         fake.say(PING, json!({ "still": "there" }));
         assert_eq!(fake.hear(), (PONG, json!({ "still": "there" })));
@@ -725,91 +542,32 @@ mod tests {
             d.update(&mut p, &settings, "Old town");
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert_eq!(
-            p.news,
-            [
-                News::Join("their-game".into()),
-                News::Request {
-                    id: "42".into(),
-                    name: "sam".into()
-                }
-            ]
-        );
+        assert_eq!(p.news, [News::Join("their-game".into()), News::Request { id: "42".into(), name: "sam".into() }]);
         assert!(p.connected);
         p.answers.push(("42".into(), true));
         std::thread::sleep(Duration::from_millis(120));
         d.update(&mut p, &settings, "Old town");
         let answer = fake.hear().1;
-        assert_eq!(
-            (&answer["cmd"], &answer["args"]["user_id"]),
-            (&json!("SEND_ACTIVITY_JOIN_INVITE"), &json!("42"))
-        );
+        assert_eq!((&answer["cmd"], &answer["args"]["user_id"]), (&json!("SEND_ACTIVITY_JOIN_INVITE"), &json!("42")));
 
-        fake.say(
-            CLOSE,
-            json!({ "code": 4000, "message": "Invalid Client ID" }),
-        );
+        fake.say(CLOSE, json!({ "code": 4000, "message": "Invalid Client ID" }));
         let started = Instant::now();
         while d.state().problem.is_none() && started.elapsed() < Duration::from_secs(5) {
             std::thread::sleep(Duration::from_millis(20));
         }
-        assert_eq!(
-            d.state(),
-            State {
-                connected: false,
-                problem: Some("Invalid Client ID".into())
-            }
-        );
+        assert_eq!(d.state(), State { connected: false, problem: Some("Invalid Client ID".into()) });
     }
 
     #[test]
     fn buttons_give_way_to_invites() {
         let mut p = Presence::default();
-        p.show(Shown {
-            state: "In the menu".into(),
-            buttons: vec![Button {
-                label: "Site".into(),
-                url: "https://example.com".into(),
-            }],
-            ..Default::default()
-        })
-        .unwrap();
+        p.show(Shown { state: "In the menu".into(), buttons: vec![Button { label: "Site".into(), url: "https://example.com".into() }], ..Default::default() }).unwrap();
         let a = p.activity(&Settings::default(), "x", 5);
-        assert_eq!(
-            (
-                &a["state"],
-                &a["buttons"][0]["label"],
-                &a["timestamps"]["start"]
-            ),
-            (&json!("In the menu"), &json!("Site"), &json!(5))
-        );
+        assert_eq!((&a["state"], &a["buttons"][0]["label"], &a["timestamps"]["start"]), (&json!("In the menu"), &json!("Site"), &json!(5)));
         assert!(a["details"].is_null());
-        p.party = Some(Party {
-            id: "a".into(),
-            size: 1,
-            max: 2,
-            code: "b".into(),
-        });
+        p.party = Some(Party { id: "a".into(), size: 1, max: 2, code: "b".into() });
         assert!(p.activity(&Settings::default(), "x", 5)["buttons"].is_null());
-        assert!(
-            Party {
-                id: "a".into(),
-                size: 1,
-                max: 2,
-                code: "a".into()
-            }
-            .check()
-            .is_err()
-        );
-        assert!(
-            p.show(Shown {
-                buttons: vec![Button {
-                    label: "Site".into(),
-                    url: "file://c".into()
-                }],
-                ..Default::default()
-            })
-            .is_err()
-        );
+        assert!(Party { id: "a".into(), size: 1, max: 2, code: "a".into() }.check().is_err());
+        assert!(p.show(Shown { buttons: vec![Button { label: "Site".into(), url: "file://c".into() }], ..Default::default() }).is_err());
     }
 }

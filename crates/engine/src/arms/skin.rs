@@ -51,32 +51,17 @@ pub const SPOTS: [(&str, &str); 6] = [
     ("top", "on top of the weapon, pointing up"),
     ("bottom", "below it, pointing down"),
     ("side", "on both sides, pointing out"),
-    (
-        "around",
-        "around the barrel. Several copies make a circle that turns as one",
-    ),
+    ("around", "around the barrel. Several copies make a circle that turns as one"),
     ("muzzle", "ahead of the muzzle, pointing ahead"),
     ("back", "behind the weapon, pointing back"),
 ];
 /// What a movement or an effect can belong to.
 pub const MOMENTS: [(&str, &str); 9] = [
-    (
-        "draw",
-        "taking it out. reveal goes from 0 to 1 while the skin appears from the grip to the muzzle",
-    ),
-    (
-        "look",
-        "looking at it, with the key f or a click on the left stick",
-    ),
-    (
-        "reload",
-        "loading. The time is stretched to how long the weapon takes",
-    ),
+    ("draw", "taking it out. reveal goes from 0 to 1 while the skin appears from the grip to the muzzle"),
+    ("look", "looking at it, with the key f or a click on the left stick"),
+    ("reload", "loading. The time is stretched to how long the weapon takes"),
     ("fire", "every shot, and every swing of a knife"),
-    (
-        "fire-2",
-        "the second shot or swing in a row, when it should differ",
-    ),
+    ("fire-2", "the second shot or swing in a row, when it should differ"),
     ("fire-3", "the third one. Then it begins again"),
     ("hit", "every hit on somebody"),
     ("down", "somebody is knocked out"),
@@ -113,22 +98,7 @@ pub struct Piece {
 }
 impl Default for Piece {
     fn default() -> Self {
-        Self {
-            shape: "shard".into(),
-            paint: "accent".into(),
-            on: "top".into(),
-            along: 0.5,
-            lift: 0.0,
-            size: [1.2, 3.0, 1.2],
-            lean: 0.0,
-            turn: 0.0,
-            copies: 1,
-            gap: 2.0,
-            shrink: 0.0,
-            spin: 0.0,
-            hover: 0.0,
-            kick: 0.0,
-        }
+        Self { shape: "shard".into(), paint: "accent".into(), on: "top".into(), along: 0.5, lift: 0.0, size: [1.2, 3.0, 1.2], lean: 0.0, turn: 0.0, copies: 1, gap: 2.0, shrink: 0.0, spin: 0.0, hover: 0.0, kick: 0.0 }
     }
 }
 
@@ -208,20 +178,7 @@ fn zero(v: &f32) -> bool {
 }
 impl Default for Moment {
     fn default() -> Self {
-        Self {
-            seconds: 1.0,
-            weapon: vec![],
-            body: vec![],
-            around: String::new(),
-            magazine: vec![],
-            action: vec![],
-            left: vec![],
-            pieces: BTreeMap::new(),
-            stagger: 0.0,
-            light: vec![],
-            reveal: vec![],
-            cues: vec![],
-        }
+        Self { seconds: 1.0, weapon: vec![], body: vec![], around: String::new(), magazine: vec![], action: vec![], left: vec![], pieces: BTreeMap::new(), stagger: 0.0, light: vec![], reveal: vec![], cues: vec![] }
     }
 }
 
@@ -272,12 +229,7 @@ impl Kept for Skin {
     fn check(&self) -> Result<(), String> {
         self.coat().check()?;
         let one_of = |what: &str, v: &str, all: &[(&str, &str)]| {
-            all.iter().any(|a| a.0 == v).then_some(()).ok_or_else(|| {
-                format!(
-                    "{what}: there is no '{v}'. There are: {}",
-                    all.iter().map(|a| a.0).collect::<Vec<_>>().join(", ")
-                )
-            })
+            all.iter().any(|a| a.0 == v).then_some(()).ok_or_else(|| format!("{what}: there is no '{v}'. There are: {}", all.iter().map(|a| a.0).collect::<Vec<_>>().join(", ")))
         };
         for (i, p) in self.pieces.iter().enumerate() {
             let here = format!("piece {i}");
@@ -285,32 +237,17 @@ impl Kept for Skin {
             one_of(&here, &p.paint, &PAINTS)?;
             one_of(&here, &p.on, &SPOTS)?;
             if p.size.iter().any(|v| !(0.05..=40.0).contains(v)) || !(1..=12).contains(&p.copies) {
-                return Err(format!(
-                    "{here}: size goes from 0.05 to 40 cm, and copies from 1 to 12"
-                ));
+                return Err(format!("{here}: size goes from 0.05 to 40 cm, and copies from 1 to 12"));
             }
-            if [
-                p.along, p.lift, p.lean, p.turn, p.gap, p.spin, p.hover, p.kick,
-            ]
-            .iter()
-            .any(|v| !v.is_finite() || v.abs() > 2000.0)
-                || !(-1.0..=2.0).contains(&p.along)
-                || !(0.0..0.9).contains(&p.shrink)
-            {
-                return Err(format!(
-                    "{here}: along goes from -1 to 2, shrink from 0 to 0.9, and the others can't be that large"
-                ));
+            if [p.along, p.lift, p.lean, p.turn, p.gap, p.spin, p.hover, p.kick].iter().any(|v| !v.is_finite() || v.abs() > 2000.0) || !(-1.0..=2.0).contains(&p.along) || !(0.0..0.9).contains(&p.shrink) {
+                return Err(format!("{here}: along goes from -1 to 2, shrink from 0 to 0.9, and the others can't be that large"));
             }
         }
         for (i, s) in self.shells.iter().enumerate() {
             s.check().map_err(|e| format!("shell {i}: {e}"))?;
         }
         if self.shells.len() > super::shell::MAX_SHELLS {
-            return Err(format!(
-                "these are {} shells, and {} are the most",
-                self.shells.len(),
-                super::shell::MAX_SHELLS
-            ));
+            return Err(format!("these are {} shells, and {} are the most", self.shells.len(), super::shell::MAX_SHELLS));
         }
         for (i, b) in self.bodies.iter().enumerate() {
             b.check().map_err(|e| format!("body {i}: {e}"))?;
@@ -320,79 +257,36 @@ impl Kept for Skin {
         }
         let count = self.places(1.0).len();
         if count > MAX_PIECES {
-            return Err(format!(
-                "these are {count} added parts, and {MAX_PIECES} are the most"
-            ));
+            return Err(format!("these are {count} added parts, and {MAX_PIECES} are the most"));
         }
         for (name, m) in &self.moments {
             one_of("moments", name, &MOMENTS)?;
             if !(0.05..=15.0).contains(&m.seconds) {
                 return Err(format!("{name}: seconds goes from 0.05 to 15"));
             }
-            let lists = [
-                ("weapon", &m.weapon),
-                ("body", &m.body),
-                ("magazine", &m.magazine),
-                ("action", &m.action),
-                ("left", &m.left),
-            ];
-            for (what, list) in lists
-                .into_iter()
-                .chain(m.pieces.iter().map(|(k, v)| (k.as_str(), v)))
-            {
+            let lists = [("weapon", &m.weapon), ("body", &m.body), ("magazine", &m.magazine), ("action", &m.action), ("left", &m.left)];
+            for (what, list) in lists.into_iter().chain(m.pieces.iter().map(|(k, v)| (k.as_str(), v))) {
                 let sizes = list.iter().filter_map(|k| k.size);
-                if list.windows(2).any(|w| w[0].at >= w[1].at)
-                    || list
-                        .iter()
-                        .any(|k| !(0.0..=m.seconds + 0.001).contains(&k.at))
-                {
-                    return Err(format!(
-                        "{name}, {what}: the times have to go up, from 0 to {}",
-                        m.seconds
-                    ));
+                if list.windows(2).any(|w| w[0].at >= w[1].at) || list.iter().any(|k| !(0.0..=m.seconds + 0.001).contains(&k.at)) {
+                    return Err(format!("{name}, {what}: the times have to go up, from 0 to {}", m.seconds));
                 }
-                if list
-                    .iter()
-                    .flat_map(|k| k.shift.iter().chain(&k.turn))
-                    .any(|v| !v.is_finite() || v.abs() > 20000.0)
-                    || sizes.into_iter().any(|s| !(0.0..=5.0).contains(&s))
-                {
-                    return Err(format!(
-                        "{name}, {what}: size goes from 0 to 5, and turns up to 20000 degrees"
-                    ));
+                if list.iter().flat_map(|k| k.shift.iter().chain(&k.turn)).any(|v| !v.is_finite() || v.abs() > 20000.0) || sizes.into_iter().any(|s| !(0.0..=5.0).contains(&s)) {
+                    return Err(format!("{name}, {what}: size goes from 0 to 5, and turns up to 20000 degrees"));
                 }
             }
             for k in m.pieces.keys() {
-                if k != "all"
-                    && k.parse::<usize>()
-                        .ok()
-                        .is_none_or(|i| i >= self.pieces.len())
-                {
-                    return Err(format!(
-                        "{name}: there is no piece '{k}'. They are numbered from 0, and \"all\" means every one"
-                    ));
+                if k != "all" && k.parse::<usize>().ok().is_none_or(|i| i >= self.pieces.len()) {
+                    return Err(format!("{name}: there is no piece '{k}'. They are numbered from 0, and \"all\" means every one"));
                 }
             }
             for (what, list, high) in [("light", &m.light, 4.0), ("reveal", &m.reveal, 1.0)] {
-                if list.windows(2).any(|w| w[0][0] >= w[1][0])
-                    || list
-                        .iter()
-                        .any(|v| !(0.0..=15.0).contains(&v[0]) || !(0.0..=high).contains(&v[1]))
-                {
-                    return Err(format!(
-                        "{name}, {what}: pairs of seconds, going up, and a strength from 0 to {high}"
-                    ));
+                if list.windows(2).any(|w| w[0][0] >= w[1][0]) || list.iter().any(|v| !(0.0..=15.0).contains(&v[0]) || !(0.0..=high).contains(&v[1])) {
+                    return Err(format!("{name}, {what}: pairs of seconds, going up, and a strength from 0 to {high}"));
                 }
             }
         }
-        if let Some(k) = self
-            .effects
-            .keys()
-            .find(|k| !["muzzle", "tracer", "impact"].contains(&k.as_str()))
-        {
-            return Err(format!(
-                "effects: there is no '{k}'. There are: muzzle, tracer, impact. Everything else is a cue of a moment"
-            ));
+        if let Some(k) = self.effects.keys().find(|k| !["muzzle", "tracer", "impact"].contains(&k.as_str())) {
+            return Err(format!("effects: there is no '{k}'. There are: muzzle, tracer, impact. Everything else is a cue of a moment"));
         }
         Ok(())
     }
@@ -410,39 +304,17 @@ pub struct Place {
 impl Skin {
     /// Is it the same to look at, so that no model has to be made again?
     pub fn same_look(&self, other: &Skin) -> bool {
-        self.coat() == other.coat()
-            && self.pieces == other.pieces
-            && self.shells == other.shells
-            && self.bodies == other.bodies
-            && self.calm == other.calm
+        self.coat() == other.coat() && self.pieces == other.pieces && self.shells == other.shells && self.bodies == other.bodies && self.calm == other.calm
     }
     pub fn coat(&self) -> Coat {
-        Coat {
-            paints: self.paints.clone(),
-            layers: self.layers.clone(),
-        }
+        Coat { paints: self.paints.clone(), layers: self.layers.clone() }
     }
     /// Every added part. Those around the barrel are one each, however many copies they have.
     pub fn places(&self, fit: f32) -> Vec<Place> {
-        self.pieces
-            .iter()
-            .enumerate()
-            .flat_map(|(piece, p)| {
-                let (copies, sides) = match p.on.as_str() {
-                    "around" | "muzzle" => (1, 1),
-                    "side" => (p.copies, 2),
-                    _ => (p.copies, 1),
-                };
-                (0..copies).flat_map(move |copy| {
-                    (0..sides).map(move |s| Place {
-                        piece,
-                        copy,
-                        mirrored: s == 1,
-                        grown: fit * (1.0 - p.shrink).powi(copy as i32),
-                    })
-                })
-            })
-            .collect()
+        self.pieces.iter().enumerate().flat_map(|(piece, p)| {
+            let (copies, sides) = match p.on.as_str() { "around" | "muzzle" => (1, 1), "side" => (p.copies, 2), _ => (p.copies, 1) };
+            (0..copies).flat_map(move |copy| (0..sides).map(move |s| Place { piece, copy, mirrored: s == 1, grown: fit * (1.0 - p.shrink).powi(copy as i32) }))
+        }).collect()
     }
     /// The model of one piece, whose foot is at the origin and which points up, in metres.
     pub fn piece(&self, i: usize) -> Result<Model, String> {
@@ -450,47 +322,24 @@ impl Skin {
         let coat = Arc::new(self.coat());
         let mut m = Maker::new(i as u32 + 11, 1);
         let size = Vec3::from(p.size);
-        m.turned(Vec3::ZERO, turn(), |m| {
-            m.scaled(Vec3::ZERO, Vec3::splat(0.01), |m| {
-                m.wears = true;
-                let circle = matches!(p.on.as_str(), "around" | "muzzle") && p.copies > 1;
-                for c in 0..if circle { p.copies } else { 1 } {
-                    let a = c as f32 / p.copies as f32 * TAU;
-                    m.turned(Vec3::ZERO, Quat::from_rotation_y(a), |m| {
-                        // In a circle they stand on the outside, leaning to the front.
-                        let (at, rot) = if circle {
-                            (
-                                Vec3::Z * p.gap,
-                                Quat::from_rotation_x(FRAC_PI_2 - p.lean.to_radians()),
-                            )
-                        } else {
-                            (Vec3::ZERO, Quat::IDENTITY)
-                        };
-                        m.turned(
-                            at,
-                            rot * Quat::from_rotation_y(if circle {
-                                p.turn.to_radians()
-                            } else {
-                                0.0
-                            }),
-                            |m| shape(m, &p.shape, size),
-                        );
-                    });
-                }
-            })
-        });
+        m.turned(Vec3::ZERO, turn(), |m| m.scaled(Vec3::ZERO, Vec3::splat(0.01), |m| {
+            m.wears = true;
+            let circle = matches!(p.on.as_str(), "around" | "muzzle") && p.copies > 1;
+            for c in 0..if circle { p.copies } else { 1 } {
+                let a = c as f32 / p.copies as f32 * TAU;
+                m.turned(Vec3::ZERO, Quat::from_rotation_y(a), |m| {
+                    // In a circle they stand on the outside, leaning to the front.
+                    let (at, rot) = if circle { (Vec3::Z * p.gap, Quat::from_rotation_x(FRAC_PI_2 - p.lean.to_radians())) } else { (Vec3::ZERO, Quat::IDENTITY) };
+                    m.turned(at, rot * Quat::from_rotation_y(if circle { p.turn.to_radians() } else { 0.0 }), |m| shape(m, &p.shape, size));
+                });
+            }
+        }));
         let slot = PAINTS.iter().position(|s| s.0 == p.paint).unwrap_or(0);
-        m.tris
-            .iter_mut()
-            .for_each(|t| t.part = coat.code(slot) | t.part & crate::assets::WORN);
+        m.tris.iter_mut().for_each(|t| t.part = coat.code(slot) | t.part & crate::assets::WORN);
         let mut model = finish(m, &p.shape)?;
         let h = model.size * 0.5;
         let c = model.centre;
-        wear(
-            &mut model,
-            &coat,
-            [c.z - h.z, c.z + h.z, c.y - h.y, c.y + h.y],
-        );
+        wear(&mut model, &coat, [c.z - h.z, c.z + h.z, c.y - h.y, c.y + h.y]);
         Ok(model)
     }
     pub fn facts(&self) -> Value {
@@ -506,35 +355,17 @@ impl Skin {
 }
 
 /// The colours that a weapon is made in before a skin is put over it. Each only stands for its paint.
-pub const PLAIN: [u32; 6] = [
-    0x40_4040, 0x41_4040, 0x40_4140, 0x40_4041, 0x41_4140, 0x40_4141,
-];
-pub const BARE: Finish = Finish {
-    main: PLAIN[0],
-    second: PLAIN[1],
-    metal: PLAIN[2],
-    dark: PLAIN[3],
-    accent: PLAIN[4],
-    glow: PLAIN[5],
-};
+pub const PLAIN: [u32; 6] = [0x40_4040, 0x41_4040, 0x40_4140, 0x40_4041, 0x41_4140, 0x40_4141];
+pub const BARE: Finish = Finish { main: PLAIN[0], second: PLAIN[1], metal: PLAIN[2], dark: PLAIN[3], accent: PLAIN[4], glow: PLAIN[5] };
 
 /// Finish a weapon that was made in the colours of `BARE`.
-pub fn dress(
-    b: Bench,
-    name: &str,
-    skin: &Skin,
-    whole: [f32; 4],
-    hands: bool,
-) -> Result<Model, String> {
+pub fn dress(b: Bench, name: &str, skin: &Skin, whole: [f32; 4], hands: bool) -> Result<Model, String> {
     let (mut m, coat) = (b.m, Arc::new(skin.coat()));
     for t in &mut m.tris {
         t.part = if hands {
             // Gloves only take the accents.
             match PLAIN.iter().position(|c| *c == t.part & 0xff_ffff) {
-                Some(s) => {
-                    crate::assets::part_code(crate::scene::Material::Polymer, Some(coat.color(s)))
-                        | t.part & crate::assets::WORN
-                }
+                Some(s) => crate::assets::part_code(crate::scene::Material::Polymer, Some(coat.color(s))) | t.part & crate::assets::WORN,
                 None => t.part,
             }
         } else {
@@ -564,14 +395,7 @@ impl Hull {
             let p = Vec3::from(model.mesh.vertices[*i as usize].pos) * model.size + model.centre;
             vec3(p.z, p.y, -p.x)
         };
-        Self(
-            model
-                .mesh
-                .indices
-                .chunks_exact(3)
-                .map(|t| [at(&t[0]), at(&t[1]), at(&t[2])])
-                .collect(),
-        )
+        Self(model.mesh.indices.chunks_exact(3).map(|t| [at(&t[0]), at(&t[1]), at(&t[2])]).collect())
     }
     /// Where the outline lies in a slice through x, as (up, right).
     fn slice(&self, x: f32) -> Vec<Vec2> {
@@ -591,61 +415,29 @@ impl Hull {
     pub fn spot(&self, on: &str, x: f32, axis: f32, right: bool) -> (Vec3, Vec3) {
         let s = self.slice(if on == "back" { x + 0.004 } else { x });
         // What is bent doesn't lie around the line to its tip.
-        let (low, high) = s
-            .iter()
-            .fold((f32::INFINITY, f32::NEG_INFINITY), |(l, h), p| {
-                (l.min(p.x), h.max(p.x))
-            });
-        let axis = if low <= high && !(low..=high).contains(&axis) {
-            (low + high) * 0.5
-        } else {
-            axis
-        };
+        let (low, high) = s.iter().fold((f32::INFINITY, f32::NEG_INFINITY), |(l, h), p| (l.min(p.x), h.max(p.x)));
+        let axis = if low <= high && !(low..=high).contains(&axis) { (low + high) * 0.5 } else { axis };
         let most = |f: &dyn Fn(&Vec2) -> f32| s.iter().map(f).fold(f32::NEG_INFINITY, f32::max);
         let near = |p: &&Vec2| p.y.abs() < 0.02;
         match on {
             "bottom" => {
-                let low = s
-                    .iter()
-                    .filter(near)
-                    .map(|p| p.x)
-                    .fold(f32::INFINITY, f32::min);
-                (
-                    vec3(x, if low.is_finite() { low } else { axis }, 0.0),
-                    Vec3::NEG_Y,
-                )
+                let low = s.iter().filter(near).map(|p| p.x).fold(f32::INFINITY, f32::min);
+                (vec3(x, if low.is_finite() { low } else { axis }, 0.0), Vec3::NEG_Y)
             }
             "side" => {
                 let wide = most(&|p| p.y.abs());
                 let wide = if wide.is_finite() { wide } else { 0.0 };
                 // Halfway up where it is that wide.
-                let all: Vec<f32> = s
-                    .iter()
-                    .filter(|p| p.y.abs() > wide - 0.002)
-                    .map(|p| p.x)
-                    .collect();
-                let up = if all.is_empty() {
-                    axis
-                } else {
-                    (all.iter().copied().fold(f32::INFINITY, f32::min)
-                        + all.iter().copied().fold(f32::NEG_INFINITY, f32::max))
-                        * 0.5
-                };
+                let all: Vec<f32> = s.iter().filter(|p| p.y.abs() > wide - 0.002).map(|p| p.x).collect();
+                let up = if all.is_empty() { axis } else { (all.iter().copied().fold(f32::INFINITY, f32::min) + all.iter().copied().fold(f32::NEG_INFINITY, f32::max)) * 0.5 };
                 let way = if right { 1.0 } else { -1.0 };
                 (vec3(x, up, way * wide), Vec3::Z * way)
             }
             "around" | "muzzle" => (vec3(x, axis, 0.0), Vec3::X),
             "back" => (vec3(x, axis, 0.0), Vec3::NEG_X),
             _ => {
-                let high = s
-                    .iter()
-                    .filter(near)
-                    .map(|p| p.x)
-                    .fold(f32::NEG_INFINITY, f32::max);
-                (
-                    vec3(x, if high.is_finite() { high } else { axis }, 0.0),
-                    Vec3::Y,
-                )
+                let high = s.iter().filter(near).map(|p| p.x).fold(f32::NEG_INFINITY, f32::max);
+                (vec3(x, if high.is_finite() { high } else { axis }, 0.0), Vec3::Y)
             }
         }
     }
@@ -659,14 +451,7 @@ fn short(v: Vec3) -> [f64; 3] {
 }
 
 /// What the script `gun` needs to know about one added part: where its foot is, how it is turned, and where the middle of its model is from there.
-pub fn seat(
-    skin: &Skin,
-    place: &Place,
-    hull: &Hull,
-    model: &Model,
-    muzzle: Vec3,
-    back: f32,
-) -> Value {
+pub fn seat(skin: &Skin, place: &Place, hull: &Hull, model: &Model, muzzle: Vec3, back: f32) -> Value {
     let p = &skin.pieces[place.piece];
     let fit = place.grown;
     let front = muzzle.z;
@@ -679,27 +464,12 @@ pub fn seat(
     if matches!(p.on.as_str(), "top" | "bottom" | "side") {
         at += way * p.lift * 0.01 * fit;
     }
-    let lean = if matches!(p.on.as_str(), "around" | "muzzle" | "back") {
-        0.0
-    } else {
-        p.lean.to_radians()
-    };
+    let lean = if matches!(p.on.as_str(), "around" | "muzzle" | "back") { 0.0 } else { p.lean.to_radians() };
     // Up becomes the way it points. Then it leans back along the barrel, and turns around itself.
-    let stand = if way == Vec3::NEG_X {
-        Quat::from_rotation_z(FRAC_PI_2)
-    } else if way == Vec3::X {
-        Quat::from_rotation_z(-FRAC_PI_2)
-    } else {
-        Quat::from_rotation_arc(Vec3::Y, way)
-    };
+    let stand = if way == Vec3::NEG_X { Quat::from_rotation_z(FRAC_PI_2) } else if way == Vec3::X { Quat::from_rotation_z(-FRAC_PI_2) } else { Quat::from_rotation_arc(Vec3::Y, way) };
     let stand = Quat::from_axis_angle(way.cross(Vec3::X).normalize_or_zero(), -lean) * stand;
     let circle = matches!(p.on.as_str(), "around" | "muzzle") && p.copies > 1;
-    let rot = stand
-        * Quat::from_rotation_y(if circle {
-            0.0
-        } else {
-            p.turn.to_radians() * if place.mirrored { -1.0 } else { 1.0 }
-        });
+    let rot = stand * Quat::from_rotation_y(if circle { 0.0 } else { p.turn.to_radians() * if place.mirrored { -1.0 } else { 1.0 } });
     let rot = turn() * rot * turn().inverse();
     let (y, x, z) = rot.to_euler(EulerRot::YXZ);
     json!({
@@ -712,377 +482,97 @@ pub fn seat(
 pub fn shape(m: &mut Maker, name: &str, size: Vec3) {
     m.scaled(Vec3::ZERO, size, |m| match name {
         "shard" => {
-            let ring = |y: f32, r: f32| -> Vec<Vec3> {
-                (0..6)
-                    .map(|i| {
-                        let a = -(i as f32) / 6.0 * TAU;
-                        vec3(
-                            a.cos() * r * (1.0 + 0.12 * (i % 2) as f32),
-                            y + 0.06 * (i % 3) as f32 * (y > 0.3) as u32 as f32,
-                            a.sin() * r,
-                        )
-                    })
-                    .collect()
-            };
-            m.skin(
-                &[
-                    ring(0.0, 0.22),
-                    ring(0.16, 0.48),
-                    ring(0.62, 0.40),
-                    ring(0.995, 0.03),
-                ],
-                5.0,
-                true,
-            );
+            let ring = |y: f32, r: f32| -> Vec<Vec3> { (0..6).map(|i| { let a = -(i as f32) / 6.0 * TAU; vec3(a.cos() * r * (1.0 + 0.12 * (i % 2) as f32), y + 0.06 * (i % 3) as f32 * (y > 0.3) as u32 as f32, a.sin() * r) }).collect() };
+            m.skin(&[ring(0.0, 0.22), ring(0.16, 0.48), ring(0.62, 0.40), ring(0.995, 0.03)], 5.0, true);
         }
         "blade" => {
             let n = 18;
-            let rows: Vec<Vec<Vec3>> = (0..=n)
-                .map(|i| {
-                    let t = i as f32 / n as f32;
-                    let (lead, tail) = (
-                        0.5 - 0.95 * t.powf(1.7),
-                        -0.5 - 0.05 * t + 0.02 * (t * PI).sin(),
-                    );
-                    let (lead, tail, z) = (
-                        lead.max(tail + 0.02),
-                        tail,
-                        0.5 * (1.0 - t).powf(0.6) + 0.02,
-                    );
-                    let x = |k: f32| lead + (tail - lead) * k;
-                    vec![
-                        vec3(x(0.0), t, 0.0),
-                        vec3(x(0.45), t, -z),
-                        vec3(x(0.85), t, -z * 0.7),
-                        vec3(x(1.0), t, 0.0),
-                        vec3(x(0.85), t, z * 0.7),
-                        vec3(x(0.45), t, z),
-                    ]
-                })
-                .collect();
+            let rows: Vec<Vec<Vec3>> = (0..=n).map(|i| {
+                let t = i as f32 / n as f32;
+                let (lead, tail) = (0.5 - 0.95 * t.powf(1.7), -0.5 - 0.05 * t + 0.02 * (t * PI).sin());
+                let (lead, tail, z) = (lead.max(tail + 0.02), tail, 0.5 * (1.0 - t).powf(0.6) + 0.02);
+                let x = |k: f32| lead + (tail - lead) * k;
+                vec![vec3(x(0.0), t, 0.0), vec3(x(0.45), t, -z), vec3(x(0.85), t, -z * 0.7), vec3(x(1.0), t, 0.0), vec3(x(0.85), t, z * 0.7), vec3(x(0.45), t, z)]
+            }).collect();
             m.skin(&rows, 12.0, true);
         }
         "wing" => {
             for i in 0..5 {
                 let t = i as f32 / 4.0;
-                m.turned(
-                    vec3(0.34 - 0.5 * t, 0.0, 0.0),
-                    Quat::from_rotation_z(0.12 + t * 0.85),
-                    |m| shape(m, "blade", vec3(0.24, 0.98 - 0.42 * t, 0.9 - 0.3 * t)),
-                );
+                m.turned(vec3(0.34 - 0.5 * t, 0.0, 0.0), Quat::from_rotation_z(0.12 + t * 0.85), |m| shape(m, "blade", vec3(0.24, 0.98 - 0.42 * t, 0.9 - 0.3 * t)));
             }
         }
         "ring" => {
-            m.lathe(
-                &[
-                    (0.40, 0.0),
-                    (0.47, 0.0),
-                    (0.5, 0.18),
-                    (0.5, 0.82),
-                    (0.47, 1.0),
-                    (0.40, 1.0),
-                    (0.37, 0.8),
-                    (0.37, 0.2),
-                    (0.40, 0.0),
-                ],
-                48,
-            );
+            m.lathe(&[(0.40, 0.0), (0.47, 0.0), (0.5, 0.18), (0.5, 0.82), (0.47, 1.0), (0.40, 1.0), (0.37, 0.8), (0.37, 0.2), (0.40, 0.0)], 48);
             for i in 0..8 {
-                m.turned(
-                    Vec3::ZERO,
-                    Quat::from_rotation_y(i as f32 / 8.0 * TAU),
-                    |m| m.block(vec3(0.0, 0.5, 0.5), vec3(0.085, 0.66, 0.05), 0.012),
-                );
+                m.turned(Vec3::ZERO, Quat::from_rotation_y(i as f32 / 8.0 * TAU), |m| m.block(vec3(0.0, 0.5, 0.5), vec3(0.085, 0.66, 0.05), 0.012));
             }
         }
         "halo" => {
-            m.lathe(
-                &[
-                    (0.465, 0.0),
-                    (0.495, 0.0),
-                    (0.5, 0.5),
-                    (0.495, 1.0),
-                    (0.465, 1.0),
-                    (0.46, 0.5),
-                    (0.465, 0.0),
-                ],
-                72,
-            );
+            m.lathe(&[(0.465, 0.0), (0.495, 0.0), (0.5, 0.5), (0.495, 1.0), (0.465, 1.0), (0.46, 0.5), (0.465, 0.0)], 72);
             for i in 0..24 {
-                let long = if i % 6 == 0 {
-                    0.075
-                } else if i % 2 == 0 {
-                    0.04
-                } else {
-                    0.022
-                };
-                m.turned(
-                    Vec3::ZERO,
-                    Quat::from_rotation_y(i as f32 / 24.0 * TAU),
-                    |m| {
-                        m.block(
-                            vec3(0.0, 0.5, 0.462 - long * 0.5),
-                            vec3(0.012, 0.7, long),
-                            0.002,
-                        )
-                    },
-                );
+                let long = if i % 6 == 0 { 0.075 } else if i % 2 == 0 { 0.04 } else { 0.022 };
+                m.turned(Vec3::ZERO, Quat::from_rotation_y(i as f32 / 24.0 * TAU), |m| m.block(vec3(0.0, 0.5, 0.462 - long * 0.5), vec3(0.012, 0.7, long), 0.002));
             }
         }
         "arc" => {
-            let rows: Vec<Vec<Vec3>> = (0..=20)
-                .map(|i| {
-                    let a = (i as f32 / 20.0 - 0.5) * TAU * 0.31;
-                    let at = |r: f32, y: f32| vec3(a.sin() * r, y, a.cos() * r);
-                    let e = 0.06 * (((i as f32 / 20.0 - 0.5).abs() - 0.42) / 0.08).max(0.0);
-                    vec![
-                        at(0.5 - e, 0.2),
-                        at(0.5 - e, 0.8),
-                        at(0.47 - e, 1.0),
-                        at(0.40 + e, 1.0),
-                        at(0.37 + e, 0.8),
-                        at(0.37 + e, 0.2),
-                        at(0.40 + e, 0.0),
-                        at(0.47 - e, 0.0),
-                    ]
-                })
-                .collect();
+            let rows: Vec<Vec<Vec3>> = (0..=20).map(|i| {
+                let a = (i as f32 / 20.0 - 0.5) * TAU * 0.31;
+                let at = |r: f32, y: f32| vec3(a.sin() * r, y, a.cos() * r);
+                let e = 0.06 * (((i as f32 / 20.0 - 0.5).abs() - 0.42) / 0.08).max(0.0);
+                vec![at(0.5 - e, 0.2), at(0.5 - e, 0.8), at(0.47 - e, 1.0), at(0.40 + e, 1.0), at(0.37 + e, 0.8), at(0.37 + e, 0.2), at(0.40 + e, 0.0), at(0.47 - e, 0.0)]
+            }).collect();
             m.skin(&rows, 30.0, true);
         }
         "orb" => m.lump(Vec3::Y * 0.5, Vec3::splat(0.5), 3, 0.0, false),
         "planet" => {
             m.lump(Vec3::Y * 0.5, Vec3::splat(0.3), 3, 0.0, false);
-            m.turned(Vec3::Y * 0.5, Quat::from_rotation_z(0.42), |m| {
-                m.lathe(
-                    &[
-                        (0.38, 0.0),
-                        (0.4, -0.012),
-                        (0.5, 0.0),
-                        (0.4, 0.012),
-                        (0.38, 0.0),
-                    ],
-                    40,
-                )
-            });
+            m.turned(Vec3::Y * 0.5, Quat::from_rotation_z(0.42), |m| m.lathe(&[(0.38, 0.0), (0.4, -0.012), (0.5, 0.0), (0.4, 0.012), (0.38, 0.0)], 40));
         }
         "gem" => {
-            let ring = |y: f32, r: f32, shift: f32| -> Vec<Vec3> {
-                (0..8)
-                    .map(|i| {
-                        let a = -(i as f32 + shift) / 8.0 * TAU;
-                        vec3(a.cos() * r, y, a.sin() * r)
-                    })
-                    .collect()
-            };
-            m.skin(
-                &[
-                    ring(0.0, 0.02, 0.0),
-                    ring(0.55, 0.5, 0.0),
-                    ring(0.66, 0.5, 0.0),
-                    ring(0.88, 0.36, 0.5),
-                    ring(1.0, 0.22, 0.0),
-                ],
-                4.0,
-                true,
-            );
+            let ring = |y: f32, r: f32, shift: f32| -> Vec<Vec3> { (0..8).map(|i| { let a = -(i as f32 + shift) / 8.0 * TAU; vec3(a.cos() * r, y, a.sin() * r) }).collect() };
+            m.skin(&[ring(0.0, 0.02, 0.0), ring(0.55, 0.5, 0.0), ring(0.66, 0.5, 0.0), ring(0.88, 0.36, 0.5), ring(1.0, 0.22, 0.0)], 4.0, true);
         }
         "horn" => {
-            let path: Vec<(Vec3, f32)> = (0..=18)
-                .map(|i| {
-                    let t = i as f32 / 18.0;
-                    (
-                        vec3(0.28 - 0.75 * t * t, t, 0.0),
-                        0.22 * (1.0 - t).powf(0.75) * (1.0 + 0.07 * (t * 60.0).sin()) + 0.004,
-                    )
-                })
-                .collect();
+            let path: Vec<(Vec3, f32)> = (0..=18).map(|i| { let t = i as f32 / 18.0; (vec3(0.28 - 0.75 * t * t, t, 0.0), 0.22 * (1.0 - t).powf(0.75) * (1.0 + 0.07 * (t * 60.0).sin()) + 0.004) }).collect();
             m.tube(&path, 14);
         }
-        "plate" => m.turned(Vec3::ZERO, Quat::IDENTITY, |m| {
-            m.carved(
-                &rounded(&[
-                    (-0.5, 0.0, 0.04),
-                    (0.32, 0.0, 0.04),
-                    (0.5, 0.35, 0.04),
-                    (0.5, 0.8, 0.04),
-                    (0.38, 1.0, 0.04),
-                    (-0.3, 1.0, 0.04),
-                    (-0.5, 0.7, 0.04),
-                ]),
-                &[],
-                Vec3::ZERO,
-                1.0,
-                0.08,
-                2,
-            )
-        }),
+        "plate" => m.turned(Vec3::ZERO, Quat::IDENTITY, |m| m.carved(&rounded(&[(-0.5, 0.0, 0.04), (0.32, 0.0, 0.04), (0.5, 0.35, 0.04), (0.5, 0.8, 0.04), (0.38, 1.0, 0.04), (-0.3, 1.0, 0.04), (-0.5, 0.7, 0.04)]), &[], Vec3::ZERO, 1.0, 0.08, 2)),
         "star" => {
-            let p: Vec<Vec2> = (0..10)
-                .map(|i| {
-                    let a = FRAC_PI_2 + i as f32 / 10.0 * TAU;
-                    vec2(a.cos(), a.sin()) * if i % 2 == 0 { 0.5 } else { 0.235 } + Vec2::Y * 0.5
-                })
-                .collect();
-            m.carved(
-                &rounded(&p.iter().map(|p| (p.x, p.y, 0.05)).collect::<Vec<_>>()),
-                &[],
-                Vec3::ZERO,
-                1.0,
-                0.09,
-                4,
-            );
+            let p: Vec<Vec2> = (0..10).map(|i| { let a = FRAC_PI_2 + i as f32 / 10.0 * TAU; vec2(a.cos(), a.sin()) * if i % 2 == 0 { 0.5 } else { 0.235 } + Vec2::Y * 0.5 }).collect();
+            m.carved(&rounded(&p.iter().map(|p| (p.x, p.y, 0.05)).collect::<Vec<_>>()), &[], Vec3::ZERO, 1.0, 0.09, 4);
         }
         "heart" => {
-            let p: Vec<Vec2> = (0..44)
-                .map(|i| {
-                    let a = i as f32 / 44.0 * TAU;
-                    vec2(
-                        -(a.sin().powi(3)) * 0.5,
-                        (13.0 * a.cos()
-                            - 5.0 * (2.0 * a).cos()
-                            - 2.0 * (3.0 * a).cos()
-                            - (4.0 * a).cos()
-                            + 17.0)
-                            / 29.5,
-                    )
-                })
-                .collect();
+            let p: Vec<Vec2> = (0..44).map(|i| { let a = i as f32 / 44.0 * TAU; vec2(-(a.sin().powi(3)) * 0.5, (13.0 * a.cos() - 5.0 * (2.0 * a).cos() - 2.0 * (3.0 * a).cos() - (4.0 * a).cos() + 17.0) / 29.5) }).collect();
             m.carved(&p, &[], Vec3::ZERO, 1.0, 0.1, 4);
         }
         "moon" => {
-            let out = (0..=24).map(|i| {
-                let a = 0.9 + i as f32 / 24.0 * (TAU - 1.8);
-                vec2(a.cos(), a.sin()) * 0.5
-            });
-            let inner = (0..=20).rev().map(|i| {
-                let a = 1.35 + i as f32 / 20.0 * (TAU - 2.7);
-                vec2(0.19, 0.0) + vec2(a.cos(), a.sin()) * 0.40
-            });
+            let out = (0..=24).map(|i| { let a = 0.9 + i as f32 / 24.0 * (TAU - 1.8); vec2(a.cos(), a.sin()) * 0.5 });
+            let inner = (0..=20).rev().map(|i| { let a = 1.35 + i as f32 / 20.0 * (TAU - 2.7); vec2(0.19, 0.0) + vec2(a.cos(), a.sin()) * 0.40 });
             let p: Vec<Vec2> = out.chain(inner).map(|p| p + Vec2::Y * 0.5).collect();
             m.carved(&p, &[], Vec3::ZERO, 1.0, 0.05, 3);
         }
-        "bolt" => m.carved(
-            &rounded(&[
-                (-0.12, 0.0, 0.01),
-                (0.42, 0.56, 0.02),
-                (0.08, 0.56, 0.02),
-                (0.34, 1.0, 0.02),
-                (-0.18, 1.0, 0.02),
-                (-0.42, 0.42, 0.02),
-                (-0.06, 0.42, 0.02),
-            ]),
-            &[],
-            Vec3::ZERO,
-            1.0,
-            0.05,
-            2,
-        ),
+        "bolt" => m.carved(&rounded(&[(-0.12, 0.0, 0.01), (0.42, 0.56, 0.02), (0.08, 0.56, 0.02), (0.34, 1.0, 0.02), (-0.18, 1.0, 0.02), (-0.42, 0.42, 0.02), (-0.06, 0.42, 0.02)]), &[], Vec3::ZERO, 1.0, 0.05, 2),
         "leaf" | "petal" => {
             let hollow = if name == "leaf" { -0.35 } else { 0.9 };
             let n = 16;
-            let rows: Vec<Vec<Vec3>> = (0..=n)
-                .map(|i| {
-                    let t = i as f32 / n as f32;
-                    let wide = 0.5
-                        * if name == "leaf" {
-                            (t * PI).sin().powf(0.75) * (1.0 - 0.25 * t) + 0.02
-                        } else {
-                            curve(
-                                &[
-                                    (0.0, 0.14),
-                                    (0.35, 0.72),
-                                    (0.7, 1.0),
-                                    (0.9, 0.8),
-                                    (1.0, 0.1),
-                                ],
-                                t,
-                            )
-                        };
-                    let bend = 0.5 * (t * 1.9).sin();
-                    let at =
-                        |k: f32, out: f32| vec3(wide * k, t, bend + hollow * k * k * wide + out);
-                    vec![
-                        at(-1.0, 0.0),
-                        at(-0.5, -0.05),
-                        at(0.0, -0.07),
-                        at(0.5, -0.05),
-                        at(1.0, 0.0),
-                        at(0.5, 0.05),
-                        at(0.0, 0.07),
-                        at(-0.5, 0.05),
-                    ]
-                    .into_iter()
-                    .rev()
-                    .collect()
-                })
-                .collect();
+            let rows: Vec<Vec<Vec3>> = (0..=n).map(|i| {
+                let t = i as f32 / n as f32;
+                let wide = 0.5 * if name == "leaf" { (t * PI).sin().powf(0.75) * (1.0 - 0.25 * t) + 0.02 } else { curve(&[(0.0, 0.14), (0.35, 0.72), (0.7, 1.0), (0.9, 0.8), (1.0, 0.1)], t) };
+                let bend = 0.5 * (t * 1.9).sin();
+                let at = |k: f32, out: f32| vec3(wide * k, t, bend + hollow * k * k * wide + out);
+                vec![at(-1.0, 0.0), at(-0.5, -0.05), at(0.0, -0.07), at(0.5, -0.05), at(1.0, 0.0), at(0.5, 0.05), at(0.0, 0.07), at(-0.5, 0.05)].into_iter().rev().collect()
+            }).collect();
             m.skin(&rows, 50.0, true);
         }
         "flame" => {
-            let path: Vec<(Vec3, f32)> = (0..=22)
-                .map(|i| {
-                    let t = i as f32 / 22.0;
-                    (
-                        vec3(0.16 * (t * 7.0).sin() * t, t, 0.0),
-                        0.42 * curve(
-                            &[
-                                (0.0, 0.3),
-                                (0.12, 0.8),
-                                (0.28, 1.0),
-                                (0.55, 0.62),
-                                (0.8, 0.26),
-                                (1.0, 0.01),
-                            ],
-                            t,
-                        ),
-                    )
-                })
-                .collect();
+            let path: Vec<(Vec3, f32)> = (0..=22).map(|i| { let t = i as f32 / 22.0; (vec3(0.16 * (t * 7.0).sin() * t, t, 0.0), 0.42 * curve(&[(0.0, 0.3), (0.12, 0.8), (0.28, 1.0), (0.55, 0.62), (0.8, 0.26), (1.0, 0.01)], t)) }).collect();
             m.tube(&path, 16);
         }
-        "cone" => m.lathe(
-            &[
-                (0.0, 0.0),
-                (0.44, 0.0),
-                (0.5, 0.05),
-                (0.48, 0.12),
-                (0.07, 0.95),
-                (0.0, 1.0),
-            ],
-            32,
-        ),
-        "tube" => m.lathe(
-            &[
-                (0.0, 0.0),
-                (0.44, 0.0),
-                (0.5, 0.06),
-                (0.5, 0.94),
-                (0.44, 1.0),
-                (0.0, 1.0),
-            ],
-            32,
-        ),
+        "cone" => m.lathe(&[(0.0, 0.0), (0.44, 0.0), (0.5, 0.05), (0.48, 0.12), (0.07, 0.95), (0.0, 1.0)], 32),
+        "tube" => m.lathe(&[(0.0, 0.0), (0.44, 0.0), (0.5, 0.06), (0.5, 0.94), (0.44, 1.0), (0.0, 1.0)], 32),
         "drop" => {
-            let p: Vec<(f32, f32)> = (0..=20)
-                .map(|i| {
-                    let t = i as f32 / 20.0;
-                    (
-                        0.5 * curve(
-                            &[
-                                (0.0, 0.0),
-                                (0.06, 0.52),
-                                (0.2, 0.9),
-                                (0.36, 1.0),
-                                (0.6, 0.66),
-                                (0.85, 0.22),
-                                (1.0, 0.0),
-                            ],
-                            t,
-                        ),
-                        t,
-                    )
-                })
-                .collect();
+            let p: Vec<(f32, f32)> = (0..=20).map(|i| { let t = i as f32 / 20.0; (0.5 * curve(&[(0.0, 0.0), (0.06, 0.52), (0.2, 0.9), (0.36, 1.0), (0.6, 0.66), (0.85, 0.22), (1.0, 0.0)], t), t) }).collect();
             m.lathe(&p, 28);
         }
         _ => m.block(Vec3::Y * 0.5, Vec3::ONE, 0.1),
@@ -1100,12 +590,7 @@ pub fn for_script(skin: &Skin) -> Value {
 }
 /// A number that stands for its shape, to see whether a scene was made with other ones.
 fn stamp(skin: &Skin) -> u64 {
-    serde_json::to_string(&(&skin.pieces, &skin.shells, &skin.bodies, skin.calm))
-        .unwrap_or_default()
-        .bytes()
-        .fold(0xcbf2_9ce4, |h: u64, b| {
-            (h ^ b as u64).wrapping_mul(0x0100_0193) & 0xffff_ffff
-        })
+    serde_json::to_string(&(&skin.pieces, &skin.shells, &skin.bodies, skin.calm)).unwrap_or_default().bytes().fold(0xcbf2_9ce4, |h: u64, b| (h ^ b as u64).wrapping_mul(0x0100_0193) & 0xffff_ffff)
 }
 
 /// How long a moment lasts, also when the skin leaves it as it usually is.
@@ -1117,18 +602,11 @@ pub fn length(skin: &Skin, moment: &str) -> f32 {
         _ => 0.6,
     };
     let all = &skin.moments;
-    all.get(moment)
-        .or(all.get("down").filter(|_| moment == "last"))
-        .map_or(usual, |m| m.seconds)
+    all.get(moment).or(all.get("down").filter(|_| moment == "last")).map_or(usual, |m| m.seconds)
 }
 
 pub fn guide() -> String {
-    let list = |all: &[(&str, &str)]| {
-        all.iter()
-            .map(|(n, a)| format!("    {n:<8} {a}"))
-            .collect::<Vec<_>>()
-            .join("\n")
-    };
+    let list = |all: &[(&str, &str)]| all.iter().map(|(n, a)| format!("    {n:<8} {a}")).collect::<Vec<_>>().join("\n");
     format!(
         "A skin is a file skins/NAME.json and fits every weapon: colours and patterns that move, parts that are added and move by themselves, and its own movement,
 effects and sounds for everything that the player does. write_skin makes one, change_skin changes parts of it, and preview_skin shows several moments of it in the
@@ -1180,10 +658,6 @@ ADVICE
 /// A colour that stands for a skin in lists.
 pub fn colors(skin: &Skin) -> [Rgb; 3] {
     let c = skin.coat();
-    let bright = skin
-        .layers
-        .iter()
-        .max_by(|a, b| a.glow.total_cmp(&b.glow))
-        .map_or(c.color(5), |l| l.color);
+    let bright = skin.layers.iter().max_by(|a, b| a.glow.total_cmp(&b.glow)).map_or(c.color(5), |l| l.color);
     [c.color(0), bright, c.color(4)]
 }

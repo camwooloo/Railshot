@@ -38,31 +38,12 @@ impl Place {
     }
     /// For an exported game, by a name that never changes, or its players would lose what they have saved.
     pub fn own(game: &str) -> Self {
-        let plain: String = game
-            .chars()
-            .map(|c| {
-                if c.is_control() || "<>:\"/\\|?*".contains(c) {
-                    '_'
-                } else {
-                    c
-                }
-            })
-            .collect();
+        let plain: String = game.chars().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { '_' } else { c }).collect();
         let plain = plain.trim().trim_end_matches('.').trim();
         // Windows keeps a few names for itself.
-        let device = matches!(
-            plain.to_ascii_lowercase().split('.').next().unwrap_or(""),
-            "" | "con" | "prn" | "aux" | "nul"
-        ) || plain.len() == 4
-            && matches!(&plain.to_ascii_lowercase().as_bytes()[..3], b"com" | b"lpt");
-        let name = if device {
-            format!("Game {plain}").trim().to_string()
-        } else {
-            plain.to_string()
-        };
-        let base = std::env::var_os("APPDATA")
-            .map(PathBuf::from)
-            .or_else(|| std::env::home_dir().map(|h| h.join(".local/share")));
+        let device = matches!(plain.to_ascii_lowercase().split('.').next().unwrap_or(""), "" | "con" | "prn" | "aux" | "nul") || plain.len() == 4 && matches!(&plain.to_ascii_lowercase().as_bytes()[..3], b"com" | b"lpt");
+        let name = if device { format!("Game {plain}").trim().to_string() } else { plain.to_string() };
+        let base = std::env::var_os("APPDATA").map(PathBuf::from).or_else(|| std::env::home_dir().map(|h| h.join(".local/share")));
         Self(base.unwrap_or_else(std::env::temp_dir).join(name))
     }
     pub fn folder(&self) -> &Path {
@@ -86,21 +67,10 @@ pub struct Taste {
 
 impl Taste {
     fn of(s: &Map<String, Value>) -> Self {
-        let n = |k: &str, most: f32| {
-            s.get(k)
-                .and_then(Value::as_f64)
-                .map_or(1.0, |v| (v as f32).clamp(0.0, most))
-        };
+        let n = |k: &str, most: f32| s.get(k).and_then(Value::as_f64).map_or(1.0, |v| (v as f32).clamp(0.0, most));
         Self {
-            volume: n("volume", 2.0),
-            music_volume: n("music_volume", 2.0),
-            mouse_speed: n("mouse_speed", 10.0),
-            stick_speed: n("stick_speed", 10.0),
-            rumble: n("rumble", 1.0),
-            invert_look: s
-                .get("invert_look")
-                .and_then(Value::as_bool)
-                .unwrap_or(false),
+            volume: n("volume", 2.0), music_volume: n("music_volume", 2.0), mouse_speed: n("mouse_speed", 10.0), stick_speed: n("stick_speed", 10.0),
+            rumble: n("rumble", 1.0), invert_look: s.get("invert_look").and_then(Value::as_bool).unwrap_or(false),
         }
     }
 }
@@ -149,20 +119,8 @@ pub struct Saved {
 
 impl Saved {
     pub fn new(scene: &str, label: String, session: Session, state: Snapshot) -> Self {
-        let time = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
-        Self {
-            head: Head {
-                format: FORMAT,
-                label,
-                scene: scene.into(),
-                played: session.played,
-                time,
-            },
-            session,
-            state,
-        }
+        let time = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        Self { head: Head { format: FORMAT, label, scene: scene.into(), played: session.played, time }, session, state }
     }
     pub fn scene(&self) -> &str {
         &self.head.scene
@@ -252,9 +210,7 @@ pub struct ScriptState {
 
 /// The fields in which an object differs from what it was. Null takes a field away.
 pub fn difference(was: &Object, is: &Object) -> Map<String, Value> {
-    let (Value::Object(was), Value::Object(is)) = (json!(was), json!(is)) else {
-        return Map::new();
-    };
+    let (Value::Object(was), Value::Object(is)) = (json!(was), json!(is)) else { return Map::new() };
     let mut out = Map::new();
     for (k, v) in &is {
         // The place is kept more exactly, and the settings for the script don't change while playing.
@@ -270,15 +226,9 @@ pub fn difference(was: &Object, is: &Object) -> Map<String, Value> {
 
 /// An object with other values in some fields.
 pub fn with_fields(o: &Object, fields: &Map<String, Value>) -> Result<Object, String> {
-    let Value::Object(mut all) = json!(o) else {
-        return Err("internal error".into());
-    };
+    let Value::Object(mut all) = json!(o) else { return Err("internal error".into()) };
     for (k, v) in fields {
-        if v.is_null() {
-            drop(all.remove(k))
-        } else {
-            drop(all.insert(k.clone(), v.clone()))
-        }
+        if v.is_null() { drop(all.remove(k)) } else { drop(all.insert(k.clone(), v.clone())) }
     }
     let new: Object = serde_json::from_value(Value::Object(all)).map_err(|e| e.to_string())?;
     crate::scene::check_object(&new)?;
@@ -345,11 +295,7 @@ impl Store {
             if all.get(name) == Some(&value) || value.is_null() && !all.contains_key(name) {
                 return;
             }
-            if value.is_null() {
-                drop(all.remove(name))
-            } else {
-                drop(all.insert(name.into(), value))
-            }
+            if value.is_null() { drop(all.remove(name)) } else { drop(all.insert(name.into(), value)) }
         }
         self.changed();
     }
@@ -377,14 +323,7 @@ impl Store {
         let mut mixed = usual.clone();
         for (name, (keys, pad)) in &self.own.borrow().buttons {
             if let Some(a) = mixed.find_mut(name) {
-                let known = |l: &Vec<String>, pad: bool| {
-                    l.iter()
-                        .filter(|b| {
-                            crate::controls::is_button(b) && crate::controls::is_pad(b) == pad
-                        })
-                        .cloned()
-                        .collect()
-                };
+                let known = |l: &Vec<String>, pad: bool| l.iter().filter(|b| crate::controls::is_button(b) && crate::controls::is_pad(b) == pad).cloned().collect();
                 (a.keys, a.pad) = (known(keys, false), known(pad, true));
             }
         }
@@ -398,16 +337,7 @@ impl Store {
         new.bind(action, button)?;
         {
             let (usual, mut own) = (self.usual.borrow(), self.own.borrow_mut());
-            own.buttons = new
-                .actions
-                .iter()
-                .filter(|a| {
-                    usual
-                        .find(&a.name)
-                        .is_none_or(|u| (&u.keys, &u.pad) != (&a.keys, &a.pad))
-                })
-                .map(|a| (a.name.clone(), (a.keys.clone(), a.pad.clone())))
-                .collect();
+            own.buttons = new.actions.iter().filter(|a| usual.find(&a.name).is_none_or(|u| (&u.keys, &u.pad) != (&a.keys, &a.pad))).map(|a| (a.name.clone(), (a.keys.clone(), a.pad.clone()))).collect();
         }
         *self.controls.borrow_mut() = Rc::new(new);
         self.changed();
@@ -436,9 +366,7 @@ impl Store {
         }
         self.written.set(self.revision.get());
         if let Some(p) = &self.place
-            && let Err(e) = std::fs::create_dir_all(&p.0)
-                .map_err(|e| e.to_string())
-                .and_then(|()| runs::write(&p.0.join("settings.json"), &*self.own.borrow()))
+            && let Err(e) = std::fs::create_dir_all(&p.0).map_err(|e| e.to_string()).and_then(|()| runs::write(&p.0.join("settings.json"), &*self.own.borrow()))
         {
             eprintln!("the settings could not be saved: {e}");
         }
@@ -449,30 +377,19 @@ impl Store {
     fn file(&self, slot: &str) -> Result<PathBuf, String> {
         let p = self.place.as_ref().ok_or("games can't be saved here")?;
         // Windows doesn't tell big letters from small ones.
-        Ok(p.0
-            .join("saves")
-            .join(format!("{}.json", plain_name(slot)?.to_lowercase())))
+        Ok(p.0.join("saves").join(format!("{}.json", plain_name(slot)?.to_lowercase())))
     }
 
     /// Wait until the last game is on the disk. The answer tells whether it got there.
     pub fn finish(&self) -> Result<(), String> {
-        let Some((slot, w)) = self.writing.borrow_mut().take() else {
-            return Ok(());
-        };
-        let result = w
-            .join()
-            .unwrap_or_else(|_| Err("saving has crashed".into()));
+        let Some((slot, w)) = self.writing.borrow_mut().take() else { return Ok(()) };
+        let result = w.join().unwrap_or_else(|_| Err("saving has crashed".into()));
         self.news.borrow_mut().push((slot, result.clone()));
         result
     }
     /// A game that has just been written, and whether that went well. It costs nothing while there is none.
     pub fn written(&self) -> Option<(String, Result<(), String>)> {
-        if self
-            .writing
-            .borrow()
-            .as_ref()
-            .is_some_and(|w| w.1.is_finished())
-        {
+        if self.writing.borrow().as_ref().is_some_and(|w| w.1.is_finished()) {
             let _ = self.finish();
         }
         self.news.borrow_mut().pop()
@@ -489,10 +406,7 @@ impl Store {
         }
         let text = serde_json::to_vec(saved).map_err(|e| e.to_string())?;
         if text.len() > LARGEST {
-            return Err(format!(
-                "the game would need {} MB. A script keeps too much in its data",
-                text.len() >> 20
-            ));
+            return Err(format!("the game would need {} MB. A script keeps too much in its data", text.len() >> 20));
         }
         let write = std::thread::spawn(move || {
             let new = file.with_extension("new");
@@ -519,8 +433,7 @@ impl Store {
         let _ = self.finish();
         let one = |f: &Path| -> Result<Saved, String> {
             let text = std::fs::read(f).map_err(|e| e.to_string())?;
-            let saved: Saved =
-                serde_json::from_slice(&text).map_err(|e| format!("it is damaged: {e}"))?;
+            let saved: Saved = serde_json::from_slice(&text).map_err(|e| format!("it is damaged: {e}"))?;
             if saved.head.format > FORMAT {
                 return Err("it was saved by a newer version of this game".into());
             }
@@ -530,65 +443,32 @@ impl Store {
         if !file.is_file() && !before.is_file() {
             return Err(format!("there is no saved game '{slot}'"));
         }
-        one(&file).or_else(|e| {
-            one(&before).map_err(|_| format!("the saved game '{slot}' can't be used, because {e}"))
-        })
+        one(&file).or_else(|e| one(&before).map_err(|_| format!("the saved game '{slot}' can't be used, because {e}")))
     }
 
     pub fn exists(&self, slot: &str) -> bool {
         let _ = self.finish();
-        self.file(slot)
-            .is_ok_and(|f| f.is_file() || f.with_extension("before").is_file())
+        self.file(slot).is_ok_and(|f| f.is_file() || f.with_extension("before").is_file())
     }
 
     /// The newest first.
     pub fn list(&self) -> Vec<Slot> {
         let _ = self.finish();
-        let Some(list) = self
-            .place
-            .as_ref()
-            .and_then(|p| std::fs::read_dir(p.0.join("saves")).ok())
-        else {
-            return vec![];
-        };
-        let mut names: Vec<PathBuf> = list
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|e| e == "json" || e == "before"))
-            .collect();
+        let Some(list) = self.place.as_ref().and_then(|p| std::fs::read_dir(p.0.join("saves")).ok()) else { return vec![] };
+        let mut names: Vec<PathBuf> = list.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json" || e == "before")).collect();
         for p in &mut names {
             p.set_extension("json");
         }
         names.sort();
         names.dedup();
-        let head = |f: &Path| {
-            std::fs::read(f)
-                .ok()
-                .and_then(|t| serde_json::from_slice::<Head>(&t).ok())
-        };
-        let mut all: Vec<Slot> = names
-            .into_iter()
-            .filter_map(|f| {
-                let slot = plain_name(f.file_stem()?.to_str()?).ok()?.to_string();
-                Some(
-                    match head(&f).or_else(|| head(&f.with_extension("before"))) {
-                        Some(h) => Slot {
-                            slot,
-                            label: h.label,
-                            scene: h.scene,
-                            played: h.played,
-                            time: h.time,
-                            broken: h.format > FORMAT,
-                        },
-                        None => Slot {
-                            slot,
-                            broken: true,
-                            ..Default::default()
-                        },
-                    },
-                )
+        let head = |f: &Path| std::fs::read(f).ok().and_then(|t| serde_json::from_slice::<Head>(&t).ok());
+        let mut all: Vec<Slot> = names.into_iter().filter_map(|f| {
+            let slot = plain_name(f.file_stem()?.to_str()?).ok()?.to_string();
+            Some(match head(&f).or_else(|| head(&f.with_extension("before"))) {
+                Some(h) => Slot { slot, label: h.label, scene: h.scene, played: h.played, time: h.time, broken: h.format > FORMAT },
+                None => Slot { slot, broken: true, ..Default::default() },
             })
-            .collect();
+        }).collect();
         all.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| a.slot.cmp(&b.slot)));
         all
     }
@@ -643,8 +523,7 @@ pub mod tests {
     pub struct Folder(pub PathBuf);
     impl Folder {
         pub fn new(name: &str) -> Self {
-            let f =
-                std::env::temp_dir().join(format!("railshot-save-{}-{name}", std::process::id()));
+            let f = std::env::temp_dir().join(format!("railshot-save-{}-{name}", std::process::id()));
             let _ = std::fs::remove_dir_all(&f);
             Self(f)
         }
@@ -662,37 +541,13 @@ pub mod tests {
     fn games_are_written_listed_and_survive_damage() {
         let f = Folder::new("files");
         let s = f.store();
-        let game = |label: &str, played| {
-            Saved::new(
-                "cave",
-                label.into(),
-                Session {
-                    played,
-                    ..Default::default()
-                },
-                Snapshot::default(),
-            )
-        };
-        assert!(
-            s.list().is_empty()
-                && !s.exists("one")
-                && s.read("one").is_err()
-                && s.write("../one", &game("", 0.0)).is_err()
-        );
+        let game = |label: &str, played| Saved::new("cave", label.into(), Session { played, ..Default::default() }, Snapshot::default());
+        assert!(s.list().is_empty() && !s.exists("one") && s.read("one").is_err() && s.write("../one", &game("", 0.0)).is_err());
         s.write("one", &game("First", 1.0)).unwrap();
         s.write("One", &game("Second", 2.5)).unwrap();
         s.finish().unwrap();
         let l = s.list();
-        assert_eq!(
-            (
-                l.len(),
-                l[0].slot.as_str(),
-                l[0].label.as_str(),
-                l[0].scene.as_str(),
-                l[0].played
-            ),
-            (1, "one", "Second", "cave", 2.5)
-        );
+        assert_eq!((l.len(), l[0].slot.as_str(), l[0].label.as_str(), l[0].scene.as_str(), l[0].played), (1, "one", "Second", "cave", 2.5));
         // Half a file, as after a crash of the PC: the one before is still there.
         std::fs::write(f.0.join("saves/one.json"), "{\"format\":1,").unwrap();
         assert_eq!(s.read("one").unwrap().head.label, "First");
@@ -713,17 +568,8 @@ pub mod tests {
             s.bind("use", "pad_y").unwrap();
         }
         let s = f.store();
-        assert_eq!(
-            (s.taste().volume, s.taste().mouse_speed, s.setting("hard")),
-            (0.25, 1.0, Some(json!(true)))
-        );
-        assert_eq!(
-            (
-                s.controls().find("jump").unwrap().keys.clone(),
-                s.controls().find("use").unwrap().pad.clone()
-            ),
-            (vec!["k".to_string()], vec!["pad_y".to_string()])
-        );
+        assert_eq!((s.taste().volume, s.taste().mouse_speed, s.setting("hard")), (0.25, 1.0, Some(json!(true))));
+        assert_eq!((s.controls().find("jump").unwrap().keys.clone(), s.controls().find("use").unwrap().pad.clone()), (vec!["k".to_string()], vec!["pad_y".to_string()]));
         assert!(s.has_own_buttons() && s.usual() == Controls::default());
         s.reset_controls();
         assert!(!s.has_own_buttons() && *s.controls() == Controls::default());
@@ -736,27 +582,8 @@ pub mod tests {
 
     #[test]
     fn a_game_has_a_folder_that_windows_accepts() {
-        let name = |g: &str| {
-            Place::own(g)
-                .0
-                .file_name()
-                .unwrap()
-                .to_str()
-                .unwrap()
-                .to_string()
-        };
-        assert_eq!(
-            (name("Moon: Base?"), name("Ember Ruins")),
-            ("Moon_ Base_".into(), "Ember Ruins".into())
-        );
-        assert_eq!(
-            (name("con"), name("COM1"), name("..."), name("Com")),
-            (
-                "Game con".into(),
-                "Game COM1".into(),
-                "Game".into(),
-                "Com".into()
-            )
-        );
+        let name = |g: &str| Place::own(g).0.file_name().unwrap().to_str().unwrap().to_string();
+        assert_eq!((name("Moon: Base?"), name("Ember Ruins")), ("Moon_ Base_".into(), "Ember Ruins".into()));
+        assert_eq!((name("con"), name("COM1"), name("..."), name("Com")), ("Game con".into(), "Game COM1".into(), "Game".into(), "Com".into()));
     }
 }

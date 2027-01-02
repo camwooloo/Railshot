@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+
 macro_rules! choices {
     ($(#[$doc:meta])* $name:ident { $($item:ident = $text:literal: $about:literal,)* }) => {
         $(#[$doc])*
@@ -81,15 +82,7 @@ const ANY: For = Kind::ALL;
 const SYNTH: For = &[Kind::Synth];
 const GROUP: For = &[Kind::Synth, Kind::Ensemble, Kind::Choir];
 const RINGS: For = &[Kind::Plucked, Kind::Struck, Kind::Piano, Kind::Drums];
-const TONES: For = &[
-    Kind::Synth,
-    Kind::Ensemble,
-    Kind::Choir,
-    Kind::Plucked,
-    Kind::Struck,
-    Kind::Sample,
-    Kind::Grains,
-];
+const TONES: For = &[Kind::Synth, Kind::Ensemble, Kind::Choir, Kind::Plucked, Kind::Struck, Kind::Sample, Kind::Grains];
 const GRAINS: For = &[Kind::Grains];
 const STRUCK: For = &[Kind::Struck, Kind::Plucked];
 const STRING: For = &[Kind::Plucked];
@@ -238,11 +231,7 @@ impl Serialize for Patch {
         m.serialize_entry("kind", &self.kind)?;
         let words = [
             ("wave", self.wave.name(), Wave::default().name()),
-            (
-                "second_wave",
-                self.second_wave.name(),
-                Wave::default().name(),
-            ),
+            ("second_wave", self.second_wave.name(), Wave::default().name()),
             ("filter", self.filter.name(), Filter::default().name()),
             ("material", self.material.name(), Material::default().name()),
             ("kit", self.kit.name(), Kit::default().name()),
@@ -271,10 +260,7 @@ impl Patch {
         for k in KNOBS {
             let v = (k.get)(self);
             if !(k.low..=k.high).contains(&v) {
-                return Err(format!(
-                    "instrument.{} must be from {} to {}",
-                    k.name, k.low, k.high
-                ));
+                return Err(format!("instrument.{} must be from {} to {}", k.name, k.low, k.high));
             }
         }
         if self.kind == Kind::Sample {

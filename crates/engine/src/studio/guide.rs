@@ -87,10 +87,7 @@ Lists such as clips and effects are replaced as a whole. null clears a field. un
 
 pub fn guide() -> String {
     let mut g = String::from(GUIDE);
-    let _ = writeln!(
-        g,
-        "\nINSTRUMENTS   \"instrument\": \"harp\", or {{\"preset\": \"harp\", \"ring\": 5, \"cutoff\": 3000}} to change some of its settings"
-    );
+    let _ = writeln!(g, "\nINSTRUMENTS   \"instrument\": \"harp\", or {{\"preset\": \"harp\", \"ring\": 5, \"cutoff\": 3000}} to change some of its settings");
     let mut group = "";
     for p in PRESETS {
         if p.group != group {
@@ -104,59 +101,28 @@ pub fn guide() -> String {
     let drums: Vec<&str> = super::drums::DRUMS.iter().map(|d| d.name).collect();
     let _ = writeln!(g, "\nDrums on the kits: {}", drums.join(" "));
 
-    let _ = writeln!(
-        g,
-        "\nSETTINGS OF AN INSTRUMENT   name lowest..highest (usual): what it does [only for these kinds]"
-    );
-    fn words<T: Copy>(
-        g: &mut String,
-        name: &str,
-        all: &[T],
-        of: fn(T) -> (&'static str, &'static str),
-    ) {
-        let list: Vec<String> = all
-            .iter()
-            .map(|x| of(*x))
-            .map(|(n, a)| format!("{n} ({a})"))
-            .collect();
+    let _ = writeln!(g, "\nSETTINGS OF AN INSTRUMENT   name lowest..highest (usual): what it does [only for these kinds]");
+    fn words<T: Copy>(g: &mut String, name: &str, all: &[T], of: fn(T) -> (&'static str, &'static str)) {
+        let list: Vec<String> = all.iter().map(|x| of(*x)).map(|(n, a)| format!("{n} ({a})")).collect();
         let _ = writeln!(g, "{name}: {}", list.join("; "));
     }
     words(&mut g, "kind", Kind::ALL, |x| (x.name(), x.about()));
-    words(&mut g, "wave, second_wave", Wave::ALL, |x| {
-        (x.name(), x.about())
-    });
+    words(&mut g, "wave, second_wave", Wave::ALL, |x| (x.name(), x.about()));
     words(&mut g, "filter", Filter::ALL, |x| (x.name(), x.about()));
-    words(&mut g, "material [struck]", Material::ALL, |x| {
-        (x.name(), x.about())
-    });
+    words(&mut g, "material [struck]", Material::ALL, |x| (x.name(), x.about()));
     words(&mut g, "kit [drums]", Kit::ALL, |x| (x.name(), x.about()));
     g.push_str("mono: true plays one note at a time, for leads and basses that slide\nfile [sample]: a sound file in the sounds folder, without its ending\n");
     for k in KNOBS {
         let kinds: Vec<&str> = k.kinds.iter().map(|k| k.name()).collect();
-        let only = if kinds.len() == Kind::ALL.len() {
-            String::new()
-        } else {
-            format!(" [{}]", kinds.join(" "))
-        };
-        let _ = writeln!(
-            g,
-            "{} {}..{} ({}): {}{only}",
-            k.name, k.low, k.high, k.usual, k.about
-        );
+        let only = if kinds.len() == Kind::ALL.len() { String::new() } else { format!(" [{}]", kinds.join(" ")) };
+        let _ = writeln!(g, "{} {}..{} ({}): {}{only}", k.name, k.low, k.high, k.usual, k.about);
     }
 
-    let _ = writeln!(
-        g,
-        "\nEFFECTS   {{\"kind\": \"eq\", \"cut_low\": 150, \"mid\": -3}} in the `effects` of a track or in `master`, one after another"
-    );
+    let _ = writeln!(g, "\nEFFECTS   {{\"kind\": \"eq\", \"cut_low\": 150, \"mid\": -3}} in the `effects` of a track or in `master`, one after another");
     for k in KINDS {
         let _ = writeln!(g, "{}: {}", k.name, k.about);
         for s in k.settings {
-            let _ = writeln!(
-                g,
-                "  {} {}..{} ({}): {}",
-                s.name, s.low, s.high, s.usual, s.about
-            );
+            let _ = writeln!(g, "  {} {}..{} ({}): {}", s.name, s.low, s.high, s.usual, s.about);
         }
     }
     let _ = writeln!(g, "\nMOVES");
@@ -172,8 +138,7 @@ mod tests {
     #[test]
     fn the_example_is_a_piece() {
         let from = super::GUIDE.find("{\"about\"").unwrap();
-        let mut all = serde_json::Deserializer::from_str(&super::GUIDE[from..])
-            .into_iter::<serde_json::Value>();
+        let mut all = serde_json::Deserializer::from_str(&super::GUIDE[from..]).into_iter::<serde_json::Value>();
         let p = crate::studio::piece::read(&all.next().unwrap().unwrap()).unwrap();
         assert_eq!((p.tracks.len(), p.beats()), (2, 32.0));
         assert!(super::guide().len() < 24_000, "{}", super::guide().len());

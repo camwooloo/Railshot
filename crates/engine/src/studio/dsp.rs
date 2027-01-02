@@ -29,10 +29,7 @@ pub fn toward(seconds: f32) -> f32 {
 /// Strength on both sides for a place from -1 (left) to 1 (right), equally loud everywhere.
 pub fn sides(pan: f32) -> Pair {
     let a = (pan.clamp(-1.0, 1.0) + 1.0) * PI / 4.0;
-    [
-        a.cos() * std::f32::consts::SQRT_2,
-        a.sin() * std::f32::consts::SQRT_2,
-    ]
+    [a.cos() * std::f32::consts::SQRT_2, a.sin() * std::f32::consts::SQRT_2]
 }
 
 #[derive(Clone, Copy)]
@@ -73,12 +70,7 @@ impl Tuned {
         let g = (PI * (hz / RATE).clamp(0.0002, 0.47)).tan();
         let k = 1.0 / q.max(0.05);
         let a1 = 1.0 / (1.0 + g * (g + k));
-        Self {
-            a1,
-            a2: g * a1,
-            a3: g * g * a1,
-            k,
-        }
+        Self { a1, a2: g * a1, a3: g * g * a1, k }
     }
 }
 
@@ -150,16 +142,8 @@ impl Biquad {
         let c = if high { -c } else { c };
         let sign = if high { -1.0 } else { 1.0 };
         self.set(
-            [
-                a * ((a + 1.0) - (a - 1.0) * c + q),
-                sign * 2.0 * a * ((a - 1.0) - (a + 1.0) * c),
-                a * ((a + 1.0) - (a - 1.0) * c - q),
-            ],
-            [
-                (a + 1.0) + (a - 1.0) * c + q,
-                sign * -2.0 * ((a - 1.0) + (a + 1.0) * c),
-                (a + 1.0) + (a - 1.0) * c - q,
-            ],
+            [a * ((a + 1.0) - (a - 1.0) * c + q), sign * 2.0 * a * ((a - 1.0) - (a + 1.0) * c), a * ((a + 1.0) - (a - 1.0) * c - q)],
+            [(a + 1.0) + (a - 1.0) * c + q, sign * -2.0 * ((a - 1.0) + (a + 1.0) * c), (a + 1.0) + (a - 1.0) * c - q],
         );
     }
     /// Raises or lowers what lies around a pitch.
@@ -167,19 +151,13 @@ impl Biquad {
         let a = 10f32.powf(db / 40.0);
         let (s, c) = (TAU * (hz / RATE).min(0.49)).sin_cos();
         let al = s / (2.0 * q);
-        self.set(
-            [1.0 + al * a, -2.0 * c, 1.0 - al * a],
-            [1.0 + al / a, -2.0 * c, 1.0 - al / a],
-        );
+        self.set([1.0 + al * a, -2.0 * c, 1.0 - al * a], [1.0 + al / a, -2.0 * c, 1.0 - al / a]);
     }
     /// Takes away everything below a pitch.
     pub fn cut(&mut self, hz: f32, q: f32) {
         let (s, c) = (TAU * (hz / RATE).min(0.49)).sin_cos();
         let al = s / (2.0 * q);
-        self.set(
-            [(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0],
-            [1.0 + al, -2.0 * c, 1.0 - al],
-        );
+        self.set([(1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0], [1.0 + al, -2.0 * c, 1.0 - al]);
     }
     #[inline]
     pub fn run(&mut self, x: f32) -> f32 {
@@ -203,9 +181,7 @@ pub struct Waves {
 pub fn waves() -> &'static Waves {
     static WAVES: OnceLock<Waves> = OnceLock::new();
     WAVES.get_or_init(|| {
-        let sine: Vec<f32> = (0..TABLE)
-            .map(|i| (i as f32 / TABLE as f32 * TAU).sin())
-            .collect();
+        let sine: Vec<f32> = (0..TABLE).map(|i| (i as f32 / TABLE as f32 * TAU).sin()).collect();
         let draw = |f: &dyn Fn(usize) -> f32| -> Vec<Vec<f32>> {
             (0..TABLES)
                 .map(|level| {
@@ -225,13 +201,7 @@ pub fn waves() -> &'static Waves {
         };
         Waves {
             saw: draw(&|h| 2.0 / PI / h as f32),
-            triangle: draw(&|h| {
-                if h % 2 == 0 {
-                    0.0
-                } else {
-                    8.0 / (PI * PI) / (h * h) as f32 * if h % 4 == 1 { 1.0 } else { -1.0 }
-                }
-            }),
+            triangle: draw(&|h| if h % 2 == 0 { 0.0 } else { 8.0 / (PI * PI) / (h * h) as f32 * if h % 4 == 1 { 1.0 } else { -1.0 } }),
         }
     })
 }
@@ -376,10 +346,7 @@ pub struct Tape {
 impl Tape {
     pub fn new(seconds: f32) -> Self {
         let n = ((seconds * RATE) as usize + 8).next_power_of_two();
-        Self {
-            data: vec![0.0; n],
-            at: 0,
-        }
+        Self { data: vec![0.0; n], at: 0 }
     }
     #[inline]
     pub fn write(&mut self, x: f32) {
@@ -396,12 +363,7 @@ impl Tape {
         let ago = ago.clamp(2.0, (self.data.len() - 4) as f32);
         let i = ago as usize;
         let t = ago - i as f32;
-        let (a, b, c, d) = (
-            self.whole(i - 1),
-            self.whole(i),
-            self.whole(i + 1),
-            self.whole(i + 2),
-        );
+        let (a, b, c, d) = (self.whole(i - 1), self.whole(i), self.whole(i + 1), self.whole(i + 2));
         let (p, q) = (0.5 * (c - a), 0.5 * (d - b));
         ((2.0 * (b - c) + p + q) * t + (-3.0 * b + 3.0 * c - 2.0 * p - q)) * t * t + p * t + b
     }
@@ -421,11 +383,7 @@ impl Round {
         let a = x.abs();
         let f = a + (-2.0 * a).exp().ln_1p() - std::f32::consts::LN_2;
         let d = x - self.x;
-        let y = if d.abs() > 1e-2 {
-            (f - self.f) / d
-        } else {
-            (0.5 * (x + self.x)).tanh()
-        };
+        let y = if d.abs() > 1e-2 { (f - self.f) / d } else { (0.5 * (x + self.x)).tanh() };
         (self.x, self.f) = (x, f);
         y
     }
@@ -460,9 +418,7 @@ pub fn spectrum(data: &[f32]) -> Vec<f32> {
     let mut size = 2;
     while size <= n {
         let half = size / 2;
-        let turns: Vec<(f32, f32)> = (0..half)
-            .map(|k| (-TAU * k as f32 / size as f32).sin_cos())
-            .collect();
+        let turns: Vec<(f32, f32)> = (0..half).map(|k| (-TAU * k as f32 / size as f32).sin_cos()).collect();
         for start in (0..n).step_by(size) {
             for (k, (s, c)) in turns.iter().enumerate() {
                 let (a, b) = (start + k, start + k + half);
@@ -474,9 +430,7 @@ pub fn spectrum(data: &[f32]) -> Vec<f32> {
         }
         size *= 2;
     }
-    (0..n / 2)
-        .map(|i| (re[i] * re[i] + im[i] * im[i]).sqrt() * 4.0 / n as f32)
-        .collect()
+    (0..n / 2).map(|i| (re[i] * re[i] + im[i] * im[i]).sqrt() * 4.0 / n as f32).collect()
 }
 
 #[cfg(test)]
@@ -499,23 +453,11 @@ mod tests {
     fn high_saw_waves_have_no_false_tones() {
         let step = 3000.0 / RATE;
         let (w, level) = (waves(), Waves::level(step));
-        let data: Vec<f32> = (0..8192)
-            .map(|i| w.saw(level, (i as f32 * step).fract()))
-            .collect();
+        let data: Vec<f32> = (0..8192).map(|i| w.saw(level, (i as f32 * step).fract())).collect();
         let s = spectrum(&data);
-        for (i, v) in s
-            .iter()
-            .enumerate()
-            .take((19_000.0 / RATE * 8192.0) as usize)
-            .skip(8)
-        {
+        for (i, v) in s.iter().enumerate().take((19_000.0 / RATE * 8192.0) as usize).skip(8) {
             if i % 512 > 6 && i % 512 < 506 {
-                assert!(
-                    to_db(*v) < -60.0,
-                    "{} Hz: {} dB",
-                    i as f32 * RATE / 8192.0,
-                    to_db(*v)
-                );
+                assert!(to_db(*v) < -60.0, "{} Hz: {} dB", i as f32 * RATE / 8192.0, to_db(*v));
             }
         }
         assert!(s[512] > 0.55 && s[1024] > 0.25);

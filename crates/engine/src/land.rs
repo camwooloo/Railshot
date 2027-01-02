@@ -4,8 +4,8 @@
 //! Whoever draws it or stands on it keeps a copy of the list of tiles and compares it with the new one: a tile
 //! that has changed is another tile. That also makes undoing cheap.
 
-use crate::scene::{Material, Object, Rgb, Scene};
 use base64::Engine as _;
+use crate::scene::{Material, Object, Rgb, Scene};
 use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -74,28 +74,18 @@ impl std::fmt::Debug for Land {
 
 impl PartialEq for Land {
     fn eq(&self, o: &Self) -> bool {
-        (self.cells, self.step, self.steep) == (o.cells, o.step, o.steep)
-            && self.layers == o.layers
-            && self.changed(o).next().is_none()
+        (self.cells, self.step, self.steep) == (o.cells, o.step, o.steep) && self.layers == o.layers && self.changed(o).next().is_none()
     }
 }
 
 impl Default for Land {
     fn default() -> Self {
-        let layer = |name: &str, material, tint| Layer {
-            name: name.into(),
-            material,
-            tint: Some(Rgb::hex(tint)),
-        };
+        let layer = |name: &str, material, tint| Layer { name: name.into(), material, tint: Some(Rgb::hex(tint)) };
         Self {
             cells: 512,
             step: 1.0,
             layers: vec![
-                Layer {
-                    name: "grass".into(),
-                    material: Material::Grass,
-                    tint: None,
-                },
+                Layer { name: "grass".into(), material: Material::Grass, tint: None },
                 layer("earth", Material::Plaster, 0x544a3e),
                 layer("rock", Material::Stone, 0x77736d),
                 layer("sand", Material::Plaster, 0xcdb284),
@@ -151,15 +141,7 @@ pub struct Brush {
 
 impl Default for Brush {
     fn default() -> Self {
-        Self {
-            work: Work::Raise,
-            radius: 12.0,
-            soft: 0.8,
-            amount: 1.0,
-            height: 0.0,
-            layer: 1,
-            seed: 1,
-        }
+        Self { work: Work::Raise, radius: 12.0, soft: 0.8, amount: 1.0, height: 0.0, layer: 1, seed: 1 }
     }
 }
 
@@ -189,17 +171,9 @@ impl Land {
         }
         let tiles = (size / step / TILE as f32).ceil();
         if !(1.0..=(MOST as usize / TILE) as f32).contains(&tiles) {
-            return Err(format!(
-                "with a step of {step} m, land can be from {} to {} m wide",
-                step * TILE as f32,
-                step * MOST as f32
-            ));
+            return Err(format!("with a step of {step} m, land can be from {} to {} m wide", step * TILE as f32, step * MOST as f32));
         }
-        let mut l = Self {
-            cells: tiles as u32 * TILE as u32,
-            step,
-            ..Default::default()
-        };
+        let mut l = Self { cells: tiles as u32 * TILE as u32, step, ..Default::default() };
         l.fit();
         Ok(l)
     }
@@ -211,13 +185,8 @@ impl Land {
     }
 
     pub fn check(&self) -> Result<(), String> {
-        if !self.cells.is_multiple_of(TILE as u32)
-            || !(TILE as u32..=MOST).contains(&self.cells)
-            || !(0.25..=16.0).contains(&self.step)
-        {
-            return Err(format!(
-                "the land must have a multiple of {TILE} squares to a side, at most {MOST}, of 0.25 to 16 m"
-            ));
+        if !self.cells.is_multiple_of(TILE as u32) || !(TILE as u32..=MOST).contains(&self.cells) || !(0.25..=16.0).contains(&self.step) {
+            return Err(format!("the land must have a multiple of {TILE} squares to a side, at most {MOST}, of 0.25 to 16 m"));
         }
         if self.layers.len() != LAYERS {
             return Err(format!("the land needs exactly {LAYERS} layers"));
@@ -254,11 +223,7 @@ impl Land {
     /// The numbers of the tiles that differ from another land of the same size.
     pub fn changed<'a>(&'a self, old: &'a Land) -> impl Iterator<Item = usize> + 'a {
         let same = Arc::ptr_eq(&self.tiles, &old.tiles);
-        let n = if same {
-            0
-        } else {
-            self.tiles.len().max(old.tiles.len())
-        };
+        let n = if same { 0 } else { self.tiles.len().max(old.tiles.len()) };
         (0..n).filter(move |i| match (self.tiles.get(*i), old.tiles.get(*i)) {
             (Some(Some(a)), Some(Some(b))) => !Arc::ptr_eq(a, b),
             (Some(None), Some(None)) => false,
@@ -268,10 +233,7 @@ impl Land {
     /// How much memory the tiles need that another land doesn't already hold.
     pub fn weight(&self, other: Option<&Land>) -> usize {
         let count = match other {
-            Some(o) => self
-                .changed(o)
-                .filter(|i| matches!(self.tiles.get(*i), Some(Some(_))))
-                .count(),
+            Some(o) => self.changed(o).filter(|i| matches!(self.tiles.get(*i), Some(Some(_)))).count(),
             None => self.tiles.iter().flatten().count(),
         };
         count * size_of::<Tile>()
@@ -287,10 +249,7 @@ impl Land {
     fn look(&self, x: i64, z: i64) -> Option<(&Tile, usize)> {
         let last = self.cells as i64 - 1;
         let (x, z) = (x.clamp(0, last) as usize, z.clamp(0, last) as usize);
-        let t = self
-            .tiles
-            .get(z / TILE * self.across() + x / TILE)?
-            .as_deref()?;
+        let t = self.tiles.get(z / TILE * self.across() + x / TILE)?.as_deref()?;
         Some((t, z % TILE * TILE + x % TILE))
     }
     /// Where a place in metres is on the grid.
@@ -324,26 +283,13 @@ impl Land {
     /// The direction of the ground around a point, over so many steps to each side.
     pub fn point_normal(&self, x: i64, z: i64, reach: i64) -> Vec3 {
         let h = |a, b| self.point(x + a * reach, z + b * reach);
-        Vec3::new(
-            h(-1, 0) - h(1, 0),
-            2.0 * self.step * reach as f32,
-            h(0, -1) - h(0, 1),
-        )
-        .normalize()
+        Vec3::new(h(-1, 0) - h(1, 0), 2.0 * self.step * reach as f32, h(0, -1) - h(0, 1)).normalize()
     }
     /// How much there is of each layer, with the rock that shows by itself.
     pub fn mix(&self, at: Vec2) -> [f32; LAYERS] {
         let p = self.on_grid(at).round();
-        let w = self
-            .paint_at(p.x as i64, p.y as i64)
-            .map(|v| v as f32 / 255.0);
-        let mut all = [
-            (1.0 - w.iter().sum::<f32>()).max(0.0),
-            w[0],
-            w[1],
-            w[2],
-            w[3],
-        ];
+        let w = self.paint_at(p.x as i64, p.y as i64).map(|v| v as f32 / 255.0);
+        let mut all = [(1.0 - w.iter().sum::<f32>()).max(0.0), w[0], w[1], w[2], w[3]];
         let bare = self.bare(self.normal(at).y);
         all.iter_mut().for_each(|v| *v *= 1.0 - bare);
         all[2] += bare;
@@ -351,18 +297,12 @@ impl Land {
     }
     pub fn layer_at(&self, at: Vec2) -> usize {
         let m = self.mix(at);
-        (0..LAYERS)
-            .max_by(|a, b| m[*a].total_cmp(&m[*b]))
-            .unwrap_or(0)
+        (0..LAYERS).max_by(|a, b| m[*a].total_cmp(&m[*b])).unwrap_or(0)
     }
     /// How much rock shows on ground that faces up this much. The shader does the same.
     fn bare(&self, up: f32) -> f32 {
         let [from, to] = self.bare_from();
-        if self.steep >= 90.0 {
-            0.0
-        } else {
-            1.0 - smoothstep(to, from, up)
-        }
+        if self.steep >= 90.0 { 0.0 } else { 1.0 - smoothstep(to, from, up) }
     }
     /// Where rock begins to show, and where there is nothing else, as the height of a normal.
     pub fn bare_from(&self) -> [f32; 2] {
@@ -384,11 +324,7 @@ impl Land {
                 let (mut a, mut b) = (before, t);
                 for _ in 0..24 {
                     let m = (a + b) * 0.5;
-                    if over(m).is_some_and(|g| g <= 0.0) {
-                        b = m
-                    } else {
-                        a = m
-                    }
+                    if over(m).is_some_and(|g| g <= 0.0) { b = m } else { a = m }
                 }
                 return (b <= far).then_some(b);
             }
@@ -403,11 +339,7 @@ impl Land {
 
     /// Height and depth of everything on it.
     pub fn bounds(&self) -> [f32; 2] {
-        let mut b = if self.tiles.iter().any(Option::is_none) {
-            [0.0f32; 2]
-        } else {
-            [f32::MAX, f32::MIN]
-        };
+        let mut b = if self.tiles.iter().any(Option::is_none) { [0.0f32; 2] } else { [f32::MAX, f32::MIN] };
         for h in self.tiles.iter().flatten().flat_map(|t| &t.heights) {
             b = [b[0].min(*h), b[1].max(*h)];
         }
@@ -429,23 +361,14 @@ impl Land {
     }
 
     /// Go over all points of an area, tile by tile.
-    fn edit(
-        &mut self,
-        area: Area,
-        mut change: impl FnMut(Vec2, [usize; 2], &mut f32, &mut [u8; 4]),
-    ) {
+    fn edit(&mut self, area: Area, mut change: impl FnMut(Vec2, [usize; 2], &mut f32, &mut [u8; 4])) {
         self.fit();
         let (across, corner, step) = (self.across(), self.corner(), self.step);
         let tiles = Arc::make_mut(&mut self.tiles);
         for tz in area.z[0] / TILE..area.z[1].div_ceil(TILE) {
             for tx in area.x[0] / TILE..area.x[1].div_ceil(TILE) {
                 let slot = &mut tiles[tz * across + tx];
-                let tile = Arc::make_mut(slot.get_or_insert_with(|| {
-                    Arc::new(Tile {
-                        heights: [0.0; TILE * TILE],
-                        paint: [[0; 4]; TILE * TILE],
-                    })
-                }));
+                let tile = Arc::make_mut(slot.get_or_insert_with(|| Arc::new(Tile { heights: [0.0; TILE * TILE], paint: [[0; 4]; TILE * TILE] })));
                 let (ox, oz) = (tx * TILE, tz * TILE);
                 for z in area.z[0].max(oz)..area.z[1].min(oz + TILE) {
                     for x in area.x[0].max(ox)..area.x[1].min(ox + TILE) {
@@ -459,85 +382,49 @@ impl Land {
         }
     }
     fn copy(&self, a: Area) -> Vec<f32> {
-        (a.z[0]..a.z[1])
-            .flat_map(|z| (a.x[0]..a.x[1]).map(move |x| (x, z)))
-            .map(|(x, z)| self.point(x as i64, z as i64))
-            .collect()
+        (a.z[0]..a.z[1]).flat_map(|z| (a.x[0]..a.x[1]).map(move |x| (x, z))).map(|(x, z)| self.point(x as i64, z as i64)).collect()
     }
 
     /// One touch of a brush.
     pub fn touch(&mut self, at: Vec2, b: &Brush) {
-        let Some(area) = self.area(at - b.radius, at + b.radius) else {
-            return;
-        };
+        let Some(area) = self.area(at - b.radius, at + b.radius) else { return };
         let inner = b.radius * (1.0 - b.soft.clamp(0.0, 1.0)) - 0.001;
         let strength = move |p: Vec2| 1.0 - smoothstep(inner, b.radius, p.distance(at));
         let part = b.amount.clamp(0.0, 1.0);
         match b.work {
             Work::Raise | Work::Lower => {
-                let by = if b.work == Work::Raise {
-                    b.amount
-                } else {
-                    -b.amount
-                };
+                let by = if b.work == Work::Raise { b.amount } else { -b.amount };
                 self.edit(area, |p, _, h, _| *h += by * strength(p));
             }
-            Work::Flatten => self.edit(area, |p, _, h, _| {
-                *h += (b.height - *h) * part * strength(p)
-            }),
+            Work::Flatten => self.edit(area, |p, _, h, _| *h += (b.height - *h) * part * strength(p)),
             Work::Roughen => {
                 let wide = (b.radius * 0.35).max(self.step * 4.0);
-                self.edit(area, |p, _, h, _| {
-                    *h += shapes::layered(p / wide, b.seed, 5) * b.amount * strength(p)
-                });
+                self.edit(area, |p, _, h, _| *h += shapes::layered(p / wide, b.seed, 5) * b.amount * strength(p));
             }
             Work::Smooth => {
                 // The mean of the surroundings, which grow with the brush.
                 let reach = ((b.radius / self.step * 0.12) as usize).clamp(1, 12);
-                let wide = Area {
-                    x: [
-                        area.x[0].saturating_sub(reach),
-                        (area.x[1] + reach).min(self.cells as usize),
-                    ],
-                    z: [
-                        area.z[0].saturating_sub(reach),
-                        (area.z[1] + reach).min(self.cells as usize),
-                    ],
-                };
+                let wide = Area { x: [area.x[0].saturating_sub(reach), (area.x[1] + reach).min(self.cells as usize)], z: [area.z[0].saturating_sub(reach), (area.z[1] + reach).min(self.cells as usize)] };
                 let soft = blurred(&self.copy(wide), wide.size(), reach);
                 let across = wide.size().0;
-                self.edit(area, |p, [x, z], h, _| {
-                    *h += (soft[(z - wide.z[0]) * across + x - wide.x[0]] - *h) * part * strength(p)
-                });
+                self.edit(area, |p, [x, z], h, _| *h += (soft[(z - wide.z[0]) * across + x - wide.x[0]] - *h) * part * strength(p));
             }
             Work::Erode => {
                 let size = area.size();
                 let mut worn = self.copy(area);
                 let drops = (size.0 * size.1) as f32 * 0.5 * part;
                 shapes::rain(&mut worn, size, self.step, drops as usize, b.seed);
-                self.edit(area, |p, [x, z], h, _| {
-                    *h += (worn[(z - area.z[0]) * size.0 + x - area.x[0]] - *h) * strength(p)
-                });
+                self.edit(area, |p, [x, z], h, _| *h += (worn[(z - area.z[0]) * size.0 + x - area.x[0]] - *h) * strength(p));
             }
-            Work::Paint => self.edit(area, |p, _, _, paint| {
-                cover(paint, b.layer, part * strength(p))
-            }),
+            Work::Paint => self.edit(area, |p, _, _, paint| cover(paint, b.layer, part * strength(p))),
         }
     }
 
     /// Brush along a line, so that quick movements leave no gaps.
     pub fn stroke(&mut self, from: Vec2, to: Vec2, b: &Brush) {
-        let count = (from.distance(to) / (b.radius * 0.25).max(0.1))
-            .ceil()
-            .clamp(1.0, 4000.0);
+        let count = (from.distance(to) / (b.radius * 0.25).max(0.1)).ceil().clamp(1.0, 4000.0);
         for i in 1..=count as usize {
-            self.touch(
-                from.lerp(to, i as f32 / count),
-                &Brush {
-                    seed: b.seed.wrapping_add(i as u32),
-                    ..*b
-                },
-            );
+            self.touch(from.lerp(to, i as f32 / count), &Brush { seed: b.seed.wrapping_add(i as u32), ..*b });
         }
     }
 
@@ -547,44 +434,27 @@ impl Land {
         let mut way: Vec<Vec3> = vec![];
         for p in round_off(points).windows(2) {
             let count = (p[0].distance(p[1]) / gap).ceil().max(1.0);
-            way.extend(
-                (0..count as usize)
-                    .map(|i| p[0].lerp(p[1], i as f32 / count))
-                    .map(|q| Vec3::new(q.x, self.height(q), q.y)),
-            );
+            way.extend((0..count as usize).map(|i| p[0].lerp(p[1], i as f32 / count)).map(|q| Vec3::new(q.x, self.height(q), q.y)));
         }
         let Some(last) = points.last() else { return };
         way.push(Vec3::new(last.x, self.height(*last), last.y));
         // Gentle slopes: each height is the mean of a good piece of the way.
         let reach = ((width * 2.0 + 6.0) / gap) as usize;
-        let sums: Vec<f32> = std::iter::once(0.0)
-            .chain(way.iter().scan(0.0, |s, p| {
-                *s += p.y;
-                Some(*s)
-            }))
-            .collect();
-        let level: Vec<f32> = (0..way.len())
-            .map(|i| {
-                // The same piece to both sides, so that the ends stay where they are.
-                let r = reach.min(i).min(way.len() - 1 - i);
-                (sums[i + r + 1] - sums[i - r]) / (2 * r + 1) as f32
-            })
-            .collect();
+        let sums: Vec<f32> = std::iter::once(0.0).chain(way.iter().scan(0.0, |s, p| { *s += p.y; Some(*s) })).collect();
+        let level: Vec<f32> = (0..way.len()).map(|i| {
+            // The same piece to both sides, so that the ends stay where they are.
+            let r = reach.min(i).min(way.len() - 1 - i);
+            (sums[i + r + 1] - sums[i - r]) / (2 * r + 1) as f32
+        }).collect();
         let shoulder = width * 0.5 + (width * 1.2).max(self.step * 3.0);
         // The nearest part of the way for each point, found by going along it.
-        let (low, high) = way.iter().fold((Vec2::MAX, Vec2::MIN), |(a, b), p| {
-            (a.min(Vec2::new(p.x, p.z)), b.max(Vec2::new(p.x, p.z)))
-        });
-        let Some(area) = self.area(low - shoulder, high + shoulder) else {
-            return;
-        };
+        let (low, high) = way.iter().fold((Vec2::MAX, Vec2::MIN), |(a, b), p| (a.min(Vec2::new(p.x, p.z)), b.max(Vec2::new(p.x, p.z))));
+        let Some(area) = self.area(low - shoulder, high + shoulder) else { return };
         let (across, down) = area.size();
         let mut near = vec![(f32::MAX, 0.0f32); across * down];
         for (p, h) in way.iter().zip(&level) {
             let at = Vec2::new(p.x, p.z);
-            let Some(a) = self.area(at - shoulder, at + shoulder) else {
-                continue;
-            };
+            let Some(a) = self.area(at - shoulder, at + shoulder) else { continue };
             for z in a.z[0]..a.z[1] {
                 for x in a.x[0]..a.x[1] {
                     let d = self.place(x, z).distance(at);
@@ -600,11 +470,7 @@ impl Land {
             if d < shoulder {
                 *h += (to - *h) * (1.0 - smoothstep(width * 0.5, shoulder, d));
                 if let Some(l) = layer {
-                    cover(
-                        paint,
-                        l,
-                        1.0 - smoothstep(width * 0.42, width * 0.62 + gap, d),
-                    );
+                    cover(paint, l, 1.0 - smoothstep(width * 0.42, width * 0.62 + gap, d));
                 }
             }
         });
@@ -613,18 +479,11 @@ impl Land {
     /// Heights given in rows from the lowest z to the highest, spread over an area and rounded between them.
     pub fn grid(&mut self, low: Vec2, high: Vec2, rows: &[Vec<f32>]) -> Result<(), String> {
         let across = rows.first().map_or(0, Vec::len);
-        if rows.len() < 2
-            || across < 2
-            || rows
-                .iter()
-                .any(|r| r.len() != across || r.iter().any(|h| !h.is_finite()))
-        {
+        if rows.len() < 2 || across < 2 || rows.iter().any(|r| r.len() != across || r.iter().any(|h| !h.is_finite())) {
             return Err("'heights' must be at least two rows of at least two numbers, all of the same length".into());
         }
         let area = self.area(low, high).ok_or("this area is not on the land")?;
-        let at = |x: i64, z: i64| {
-            rows[z.clamp(0, rows.len() as i64 - 1) as usize][x.clamp(0, across as i64 - 1) as usize]
-        };
+        let at = |x: i64, z: i64| rows[z.clamp(0, rows.len() as i64 - 1) as usize][x.clamp(0, across as i64 - 1) as usize];
         let size = (high - low).max(Vec2::splat(0.001));
         self.edit(area, |p, _, h, _| {
             let q = (p - low) / size * Vec2::new(across as f32 - 1.0, rows.len() as f32 - 1.0);
@@ -640,21 +499,9 @@ impl Land {
     pub fn shape(&mut self, plan: &Plan) -> Result<(), String> {
         let (heights, paint) = shapes::make(self.cells as usize, self.step, plan)?;
         let n = self.cells as usize;
-        self.edit(
-            Area {
-                x: [0, n],
-                z: [0, n],
-            },
-            |_, [x, z], h, p| (*h, *p) = (heights[z * n + x], paint[z * n + x]),
-        );
+        self.edit(Area { x: [0, n], z: [0, n] }, |_, [x, z], h, p| (*h, *p) = (heights[z * n + x], paint[z * n + x]));
         // Dunes are steep without being rock.
-        self.steep = if plan.shape == "dunes" {
-            90.0
-        } else if self.steep >= 90.0 {
-            38.0
-        } else {
-            self.steep
-        };
+        self.steep = if plan.shape == "dunes" { 90.0 } else if self.steep >= 90.0 { 38.0 } else { self.steep };
         Ok(())
     }
 
@@ -666,18 +513,12 @@ impl Land {
         if old.is_some_and(|o| o == self) {
             return Ok(None);
         }
-        Ok(Some(LandState {
-            settings: self.clone(),
-            ground: base64::prelude::BASE64_STANDARD.encode(self.write(old)?),
-        }))
+        Ok(Some(LandState { settings: self.clone(), ground: base64::prelude::BASE64_STANDARD.encode(self.write(old)?) }))
     }
 
     /// Tiles that are the same in `old` are left out.
     fn write(&self, old: Option<&Land>) -> Result<Vec<u8>, String> {
-        let mut out = flate2::write::DeflateEncoder::new(
-            b"railshot land 1\n".to_vec(),
-            flate2::Compression::fast(),
-        );
+        let mut out = flate2::write::DeflateEncoder::new(b"railshot land 1\n".to_vec(), flate2::Compression::fast());
         let mut plain = vec![];
         plain.extend(self.cells.to_le_bytes());
         let new: Option<std::collections::HashSet<usize>> = old.map(|o| self.changed(o).collect());
@@ -690,15 +531,11 @@ impl Land {
             let Some(t) = t else { continue };
             // Differences between neighbours are small numbers, and their low and high bytes apart pack well.
             let mut last = 0i32;
-            let steps: Vec<u32> = t
-                .heights
-                .iter()
-                .map(|h| {
-                    let v = (h / FINE).round() as i32;
-                    let d = v - std::mem::replace(&mut last, v);
-                    ((d << 1) ^ (d >> 31)) as u32
-                })
-                .collect();
+            let steps: Vec<u32> = t.heights.iter().map(|h| {
+                let v = (h / FINE).round() as i32;
+                let d = v - std::mem::replace(&mut last, v);
+                ((d << 1) ^ (d >> 31)) as u32
+            }).collect();
             for byte in 0..3 {
                 plain.extend(steps.iter().map(|s| (s >> (byte * 8)) as u8));
             }
@@ -706,21 +543,14 @@ impl Land {
                 plain.extend(t.paint.iter().map(|p| p[l]));
             }
         }
-        out.write_all(&plain)
-            .and_then(|_| out.finish())
-            .map_err(|e| e.to_string())
+        out.write_all(&plain).and_then(|_| out.finish()).map_err(|e| e.to_string())
     }
     fn read(&mut self, bytes: &[u8], old: Option<&Land>) -> Result<(), String> {
-        let packed = bytes
-            .strip_prefix(b"railshot land 1\n")
-            .ok_or("this is not land of this engine")?;
+        let packed = bytes.strip_prefix(b"railshot land 1\n").ok_or("this is not land of this engine")?;
         // No more than the largest land needs.
         let most = 4 + self.tiles_needed() * (1 + TILE * TILE * 7);
         let mut plain = vec![];
-        flate2::read::DeflateDecoder::new(packed)
-            .take(most as u64)
-            .read_to_end(&mut plain)
-            .map_err(|e| e.to_string())?;
+        flate2::read::DeflateDecoder::new(packed).take(most as u64).read_to_end(&mut plain).map_err(|e| e.to_string())?;
         let mut rest = &plain[..];
         let mut next = |n: usize| -> Result<&[u8], String> {
             let (a, b) = rest.split_at_checked(n).ok_or("the file ends too early")?;
@@ -738,21 +568,14 @@ impl Land {
                     continue;
                 }
                 2 => {
-                    tiles.push(
-                        old.and_then(|o| o.tiles.get(i))
-                            .ok_or("it belongs to other land")?
-                            .clone(),
-                    );
+                    tiles.push(old.and_then(|o| o.tiles.get(i)).ok_or("it belongs to other land")?.clone());
                     continue;
                 }
                 _ => {}
             }
             const N: usize = TILE * TILE;
             let d = next(N * 7)?;
-            let mut t = Tile {
-                heights: [0.0; N],
-                paint: [[0; 4]; N],
-            };
+            let mut t = Tile { heights: [0.0; N], paint: [[0; 4]; N] };
             let mut last = 0i32;
             for i in 0..N {
                 let v = d[i] as u32 | (d[N + i] as u32) << 8 | (d[2 * N + i] as u32) << 16;
@@ -777,18 +600,13 @@ impl Land {
         let mut sum = flate2::Crc::new();
         sum.update(&bytes);
         let mut named = self.clone();
-        named.file = to
-            .file_name()
-            .map(|n| n.to_string_lossy().into())
-            .unwrap_or_default();
+        named.file = to.file_name().map(|n| n.to_string_lossy().into()).unwrap_or_default();
         named.sum = sum.sum().max(1);
         // Large land takes a while to write, and often nothing of it has changed.
         if std::fs::read(&to).is_ok_and(|old| old == bytes) {
             return Ok(named);
         }
-        std::fs::write(&temp, bytes)
-            .and_then(|_| std::fs::rename(&temp, &to))
-            .map_err(|e| format!("{}: {e}", to.display()))?;
+        std::fs::write(&temp, bytes).and_then(|_| std::fs::rename(&temp, &to)).map_err(|e| format!("{}: {e}", to.display()))?;
         Ok(named)
     }
     pub fn load_beside(&mut self, scene: &Path) -> Result<(), String> {
@@ -799,17 +617,12 @@ impl Land {
             self.fit();
             return Ok(());
         }
-        if Path::new(&name)
-            .file_name()
-            .is_none_or(|n| n != name.as_str())
-        {
+        if Path::new(&name).file_name().is_none_or(|n| n != name.as_str()) {
             return Err(format!("'{name}' is not a file beside the scene"));
         }
         let file = scene.with_file_name(&name);
-        let bytes = std::fs::read(&file)
-            .map_err(|e| format!("the land of this scene is missing. {}: {e}", file.display()))?;
-        self.read(&bytes, None)
-            .map_err(|e| format!("{}: {e}", file.display()))
+        let bytes = std::fs::read(&file).map_err(|e| format!("the land of this scene is missing. {}: {e}", file.display()))?;
+        self.read(&bytes, None).map_err(|e| format!("{}: {e}", file.display()))
     }
 }
 
@@ -828,18 +641,10 @@ fn cover(paint: &mut [u8; 4], layer: usize, part: f32) {
     let sum: u32 = paint.iter().map(|p| *p as u32).sum();
     if sum > 255 {
         let over = (sum - 255) as u8;
-        if let Some(p) = paint
-            .iter_mut()
-            .enumerate()
-            .filter(|(i, p)| i + 1 != layer && **p >= over)
-            .map(|p| p.1)
-            .next()
-        {
+        if let Some(p) = paint.iter_mut().enumerate().filter(|(i, p)| i + 1 != layer && **p >= over).map(|p| p.1).next() {
             *p -= over;
         } else {
-            paint
-                .iter_mut()
-                .for_each(|p| *p = (*p as u32 * 255 / sum) as u8);
+            paint.iter_mut().for_each(|p| *p = (*p as u32 * 255 / sum) as u8);
         }
     }
 }
@@ -870,18 +675,11 @@ fn round_off(points: &[Vec2]) -> Vec<Vec2> {
 /// The mean of a square around each point, which is the mean along one way and then the other.
 fn blurred(h: &[f32], (w, d): (usize, usize), reach: usize) -> Vec<f32> {
     let line = |from: &dyn Fn(usize) -> f32, n: usize| -> Vec<f32> {
-        let sums: Vec<f64> = std::iter::once(0.0)
-            .chain((0..n).scan(0.0, |s, i| {
-                *s += from(i) as f64;
-                Some(*s)
-            }))
-            .collect();
-        (0..n)
-            .map(|i| {
-                let (a, b) = (i.saturating_sub(reach), (i + reach + 1).min(n));
-                ((sums[b] - sums[a]) / (b - a) as f64) as f32
-            })
-            .collect()
+        let sums: Vec<f64> = std::iter::once(0.0).chain((0..n).scan(0.0, |s, i| { *s += from(i) as f64; Some(*s) })).collect();
+        (0..n).map(|i| {
+            let (a, b) = (i.saturating_sub(reach), (i + reach + 1).min(n));
+            ((sums[b] - sums[a]) / (b - a) as f64) as f32
+        }).collect()
     };
     let rows: Vec<f32> = (0..d).flat_map(|z| line(&|x| h[z * w + x], w)).collect();
     let mut out = vec![0.0; h.len()];
@@ -895,9 +693,7 @@ fn blurred(h: &[f32], (w, d): (usize, usize), reach: usize) -> Vec<f32> {
 
 /// Things that stood on the old land stand on the new one.
 pub fn follow(scene: &mut Scene, old: Option<&Land>) {
-    let Some(new) = scene.land.clone() else {
-        return;
-    };
+    let Some(new) = scene.land.clone() else { return };
     let moved = |x: f32, z: f32| {
         let at = Vec2::new(x, z);
         let before = old.map_or(Some(0.0), |o| o.ground(at))?;
@@ -927,46 +723,22 @@ fn stands(o: &Object, ground: f32) -> bool {
 // For AI tools
 
 fn flat(v: &Value, what: &str) -> Result<Vec2, String> {
-    let n: Vec<f32> = v
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_f64)
-        .map(|v| v as f32)
-        .collect();
+    let n: Vec<f32> = v.as_array().into_iter().flatten().filter_map(Value::as_f64).map(|v| v as f32).collect();
     match n[..] {
         [x, z] | [x, _, z] => Ok(Vec2::new(x, z)),
         _ => Err(format!("'{what}' must be [x, z]")),
     }
 }
 fn way(v: &Value, what: &str) -> Result<Vec<Vec2>, String> {
-    let all: Vec<Vec2> = v
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|p| flat(p, what))
-        .collect::<Result<_, _>>()?;
-    if all.is_empty() {
-        Err(format!("'{what}' must be a list of places, each [x, z]"))
-    } else {
-        Ok(all)
-    }
+    let all: Vec<Vec2> = v.as_array().into_iter().flatten().map(|p| flat(p, what)).collect::<Result<_, _>>()?;
+    if all.is_empty() { Err(format!("'{what}' must be a list of places, each [x, z]")) } else { Ok(all) }
 }
 
 impl Land {
     pub fn layer_named(&self, v: &Value) -> Result<usize, String> {
-        let names = || {
-            self.layers
-                .iter()
-                .map(|l| l.name.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        };
+        let names = || self.layers.iter().map(|l| l.name.as_str()).collect::<Vec<_>>().join(", ");
         match v {
-            Value::Number(n) => n
-                .as_u64()
-                .filter(|n| *n < LAYERS as u64)
-                .map(|n| n as usize),
+            Value::Number(n) => n.as_u64().filter(|n| *n < LAYERS as u64).map(|n| n as usize),
             Value::String(s) => self.layers.iter().position(|l| l.name == *s),
             _ => None,
         }
@@ -977,16 +749,7 @@ impl Land {
     pub fn describe(&self) -> Value {
         let [low, high] = self.bounds();
         // A rough map, so that they know where the hills are.
-        let rows: Vec<Vec<f32>> = (0..9)
-            .map(|z| {
-                (0..9)
-                    .map(|x| {
-                        self.height((Vec2::new(x as f32, z as f32) / 8.0 - 0.5) * self.size())
-                            .round()
-                    })
-                    .collect()
-            })
-            .collect();
+        let rows: Vec<Vec<f32>> = (0..9).map(|z| (0..9).map(|x| self.height((Vec2::new(x as f32, z as f32) / 8.0 - 0.5) * self.size()).round()).collect()).collect();
         json!({ "heights": { "about": "9 rows from -Z to +Z, each with 9 heights from -X to +X, evenly over the whole land", "rows": rows }, "size": self.size(), "step": self.step, "from": (self.corner()).to_array(), "to": (-self.corner()).to_array(),
             "lowest": low, "highest": high, "steep": self.steep, "layers": self.layers })
     }
@@ -1001,14 +764,9 @@ pub struct LandState {
 
 impl LandState {
     pub fn land(&self, old: Option<&Land>) -> Result<Land, String> {
-        let bytes = base64::prelude::BASE64_STANDARD
-            .decode(&self.ground)
-            .map_err(|e| e.to_string())?;
+        let bytes = base64::prelude::BASE64_STANDARD.decode(&self.ground).map_err(|e| e.to_string())?;
         let mut l = self.settings.clone();
-        l.read(
-            &bytes,
-            old.filter(|o| (o.cells, o.step) == (l.cells, l.step)),
-        )?;
+        l.read(&bytes, old.filter(|o| (o.cells, o.step) == (l.cells, l.step)))?;
         l.check()?;
         Ok(l)
     }
@@ -1039,10 +797,7 @@ pub fn change(scene: &mut Scene, op: &Value) -> Result<Value, String> {
             Some(o) if op["size"].is_null() && op["step"].is_null() => o.clone(),
             _ => {
                 let size = number("size", 1024.0);
-                let fine = [1.0, 2.0, 4.0, 8.0, 16.0]
-                    .into_iter()
-                    .find(|s| size / s <= 1024.0)
-                    .unwrap_or(16.0);
+                let fine = [1.0, 2.0, 4.0, 8.0, 16.0].into_iter().find(|s| size / s <= 1024.0).unwrap_or(16.0);
                 let mut l = Land::new(size, number("step", fine))?;
                 if let Some(o) = &old {
                     (l.layers, l.steep) = (o.layers.clone(), o.steep);
@@ -1060,50 +815,26 @@ pub fn change(scene: &mut Scene, op: &Value) -> Result<Value, String> {
         "settings" => land.settings(op)?,
         "road" => {
             let points = way(&op["along"], "along")?;
-            let layer = if op["layer"].is_null() {
-                Some(1)
-            } else {
-                Some(land.layer_named(&op["layer"])?)
-            };
+            let layer = if op["layer"].is_null() { Some(1) } else { Some(land.layer_named(&op["layer"])?) };
             let width = number("width", 4.0);
             if points.len() < 2 || !(0.5..=200.0).contains(&width) {
-                return Err(
-                    "a road needs at least two places in 'along', and a 'width' from 0.5 to 200 m"
-                        .into(),
-                );
+                return Err("a road needs at least two places in 'along', and a 'width' from 0.5 to 200 m".into());
             }
             land.road(&points, width, layer);
         }
         "grid" => {
-            let rows: Vec<Vec<f32>> = serde_json::from_value(op["heights"].clone()).map_err(
-                |_| "'heights' must be rows of numbers, from the lowest z to the highest",
-            )?;
+            let rows: Vec<Vec<f32>> = serde_json::from_value(op["heights"].clone()).map_err(|_| "'heights' must be rows of numbers, from the lowest z to the highest")?;
             let end = Vec2::splat(land.size() * 0.5);
-            let low = if op["from"].is_null() {
-                -end
-            } else {
-                flat(&op["from"], "from")?
-            };
-            let high = if op["to"].is_null() {
-                end
-            } else {
-                flat(&op["to"], "to")?
-            };
+            let low = if op["from"].is_null() { -end } else { flat(&op["from"], "from")? };
+            let high = if op["to"].is_null() { end } else { flat(&op["to"], "to")? };
             land.grid(low.min(high), low.max(high), &rows)?;
         }
         name => {
             let Some((work, _)) = Work::ALL.into_iter().find(|w| w.1 == name) else {
                 let all: Vec<_> = Work::ALL.iter().map(|w| w.1).collect();
-                return Err(format!(
-                    "'do' must be make, settings, road, grid, remove or a brush: {}",
-                    all.join(", ")
-                ));
+                return Err(format!("'do' must be make, settings, road, grid, remove or a brush: {}", all.join(", ")));
             };
-            let points = if op["along"].is_null() {
-                vec![flat(&op["at"], "at")?]
-            } else {
-                way(&op["along"], "along")?
-            };
+            let points = if op["along"].is_null() { vec![flat(&op["at"], "at")?] } else { way(&op["along"], "along")? };
             let radius = number("radius", 20.0);
             if !(land.step..=4000.0).contains(&radius) {
                 return Err(format!("the radius must be from {} to 4000 m", land.step));
@@ -1118,16 +849,8 @@ pub fn change(scene: &mut Scene, op: &Value) -> Result<Value, String> {
                 radius,
                 soft: number("soft", if work == Work::Paint { 0.3 } else { 0.8 }),
                 amount: number("amount", usual),
-                height: if op["height"].is_null() {
-                    land.height(points[0])
-                } else {
-                    number("height", 0.0)
-                },
-                layer: if work == Work::Paint {
-                    land.layer_named(&op["layer"])?
-                } else {
-                    0
-                },
+                height: if op["height"].is_null() { land.height(points[0]) } else { number("height", 0.0) },
+                layer: if work == Work::Paint { land.layer_named(&op["layer"])? } else { 0 },
                 seed,
             };
             if !b.amount.is_finite() || !b.height.is_finite() {
@@ -1152,28 +875,16 @@ pub fn change(scene: &mut Scene, op: &Value) -> Result<Value, String> {
 impl Land {
     fn ridge(&mut self, points: &[Vec2], b: &Brush) {
         let way = round_off(points);
-        let (low, high) = way
-            .iter()
-            .fold((Vec2::MAX, Vec2::MIN), |(a, c), p| (a.min(*p), c.max(*p)));
-        let Some(area) = self.area(low - b.radius, high + b.radius) else {
-            return;
-        };
-        let by = if b.work == Work::Raise {
-            b.amount
-        } else {
-            -b.amount
-        };
+        let (low, high) = way.iter().fold((Vec2::MAX, Vec2::MIN), |(a, c), p| (a.min(*p), c.max(*p)));
+        let Some(area) = self.area(low - b.radius, high + b.radius) else { return };
+        let by = if b.work == Work::Raise { b.amount } else { -b.amount };
         let inner = b.radius * (1.0 - b.soft.clamp(0.0, 1.0)) - 0.001;
         self.edit(area, |p, _, h, _| {
-            let d = way
-                .windows(2)
-                .map(|w| {
-                    let along = w[1] - w[0];
-                    let t =
-                        ((p - w[0]).dot(along) / along.length_squared().max(1e-6)).clamp(0.0, 1.0);
-                    p.distance(w[0] + along * t)
-                })
-                .fold(f32::MAX, f32::min);
+            let d = way.windows(2).map(|w| {
+                let along = w[1] - w[0];
+                let t = ((p - w[0]).dot(along) / along.length_squared().max(1e-6)).clamp(0.0, 1.0);
+                p.distance(w[0] + along * t)
+            }).fold(f32::MAX, f32::min);
             *h += by * (1.0 - smoothstep(inner, b.radius, d));
         });
     }
@@ -1202,13 +913,7 @@ mod tests {
 
     fn land() -> Land {
         let mut l = Land::new(256.0, 1.0).unwrap();
-        l.shape(&Plan {
-            shape: "hills".into(),
-            height: 30.0,
-            width: 90.0,
-            ..Default::default()
-        })
-        .unwrap();
+        l.shape(&Plan { shape: "hills".into(), height: 30.0, width: 90.0, ..Default::default() }).unwrap();
         l
     }
 
@@ -1217,81 +922,25 @@ mod tests {
         let at = Vec2::new(-20.0, 13.0);
         let mut l = Land::new(200.0, 1.0).unwrap();
         assert_eq!(l.size(), 256.0);
-        let b = Brush {
-            radius: 10.0,
-            amount: 4.0,
-            ..Default::default()
-        };
+        let b = Brush { radius: 10.0, amount: 4.0, ..Default::default() };
         l.touch(at, &b);
         assert!((l.height(at) - 4.0).abs() < 1e-4 && l.height(at + 11.0) == 0.0);
-        l.touch(
-            at,
-            &Brush {
-                work: Work::Lower,
-                ..b
-            },
-        );
+        l.touch(at, &Brush { work: Work::Lower, ..b });
         assert!(l.height(at).abs() < 1e-4);
-        l.touch(
-            at,
-            &Brush {
-                work: Work::Roughen,
-                amount: 3.0,
-                ..b
-            },
-        );
-        let rough = |l: &Land| {
-            (0..10)
-                .map(|i| {
-                    let p = at + Vec2::X * (i as f32 - 5.0);
-                    (l.height(p) - l.height(p + Vec2::X)).abs()
-                })
-                .sum::<f32>()
-        };
+        l.touch(at, &Brush { work: Work::Roughen, amount: 3.0, ..b });
+        let rough = |l: &Land| (0..10).map(|i| { let p = at + Vec2::X * (i as f32 - 5.0); (l.height(p) - l.height(p + Vec2::X)).abs() }).sum::<f32>();
         let before = rough(&l);
         for _ in 0..5 {
-            l.touch(
-                at,
-                &Brush {
-                    work: Work::Smooth,
-                    amount: 1.0,
-                    soft: 0.2,
-                    ..b
-                },
-            );
+            l.touch(at, &Brush { work: Work::Smooth, amount: 1.0, soft: 0.2, ..b });
         }
         assert!(rough(&l) < before * 0.6, "{} {before}", rough(&l));
-        l.touch(
-            at,
-            &Brush {
-                work: Work::Flatten,
-                amount: 1.0,
-                height: 7.0,
-                ..b
-            },
-        );
+        l.touch(at, &Brush { work: Work::Flatten, amount: 1.0, height: 7.0, ..b });
         assert!((l.height(at) - 7.0).abs() < 1e-3);
         for _ in 0..30 {
-            l.touch(
-                at,
-                &Brush {
-                    work: Work::Paint,
-                    amount: 0.1,
-                    layer: 3,
-                    ..b
-                },
-            );
+            l.touch(at, &Brush { work: Work::Paint, amount: 0.1, layer: 3, ..b });
         }
         assert_eq!(l.layer_at(at), 3);
-        l.touch(
-            at,
-            &Brush {
-                work: Work::Paint,
-                amount: 1.0,
-                layer: 0,
-                ..b
-            },
-        );
+        l.touch(at, &Brush { work: Work::Paint, amount: 1.0, layer: 0, ..b });
         assert_eq!(l.layer_at(at), 0);
     }
 
@@ -1319,18 +968,8 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("railshot-land-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let path = folder.join("world.json");
-        let mut s = Scene {
-            land: Some(land()),
-            ..Default::default()
-        };
-        s.land.as_mut().unwrap().touch(
-            Vec2::ZERO,
-            &Brush {
-                work: Work::Paint,
-                layer: 4,
-                ..Default::default()
-            },
-        );
+        let mut s = Scene { land: Some(land()), ..Default::default() };
+        s.land.as_mut().unwrap().touch(Vec2::ZERO, &Brush { work: Work::Paint, layer: 4, ..Default::default() });
         s.save(&path).unwrap();
         let mut back = Scene::load(&path).unwrap();
         let (a, b) = (s.land.as_ref().unwrap(), back.land.as_ref().unwrap());
@@ -1355,109 +994,51 @@ mod tests {
         for i in 0..40 {
             let from = Vec3::new(i as f32 * 5.0 - 100.0, 80.0, 90.0 - i as f32 * 3.0);
             let dir = Vec3::new(0.3, -0.5, -0.2 + i as f32 * 0.01).normalize();
-            let Some(t) = l.ray(from, dir, 1000.0) else {
-                continue;
-            };
+            let Some(t) = l.ray(from, dir, 1000.0) else { continue };
             let p = from + dir * t;
             assert!((p.y - l.height(Vec2::new(p.x, p.z))).abs() < 0.02, "{p}");
         }
-        assert!(
-            l.ray(Vec3::Y * 90.0, Vec3::NEG_Y, 10.0).is_none()
-                && l.ray(Vec3::Y * 90.0, Vec3::NEG_Y, 100.0).is_some()
-        );
+        assert!(l.ray(Vec3::Y * 90.0, Vec3::NEG_Y, 10.0).is_none() && l.ray(Vec3::Y * 90.0, Vec3::NEG_Y, 100.0).is_some());
     }
 
     #[test]
     fn a_road_is_level_from_side_to_side() {
         let mut l = land();
-        l.road(
-            &[
-                Vec2::new(-90.0, -60.0),
-                Vec2::new(0.0, 20.0),
-                Vec2::new(90.0, 10.0),
-            ],
-            6.0,
-            Some(3),
-        );
+        l.road(&[Vec2::new(-90.0, -60.0), Vec2::new(0.0, 20.0), Vec2::new(90.0, 10.0)], 6.0, Some(3));
         for x in [-60.0, 60.0f32] {
             // Find the middle of the road there, and look at both of its sides.
-            let z = (-100..100)
-                .map(|z| z as f32)
-                .filter(|z| l.layer_at(Vec2::new(x, *z)) == 3)
-                .collect::<Vec<_>>();
+            let z = (-100..100).map(|z| z as f32).filter(|z| l.layer_at(Vec2::new(x, *z)) == 3).collect::<Vec<_>>();
             let mid = z.iter().sum::<f32>() / z.len() as f32;
-            assert!(
-                z.len() > 3
-                    && (l.height(Vec2::new(x, mid - 1.0)) - l.height(Vec2::new(x, mid + 1.0)))
-                        .abs()
-                        < 0.6
-            );
+            assert!(z.len() > 3 && (l.height(Vec2::new(x, mid - 1.0)) - l.height(Vec2::new(x, mid + 1.0))).abs() < 0.6);
         }
     }
 
     #[test]
     fn ai_tools_can_build_a_world() {
         let mut s = Scene::default();
-        s.add(Object {
-            position: [30.0, 1.0, 30.0],
-            size: [2.0; 3],
-            ..Default::default()
-        });
-        assert!(
-            apply(
-                &mut s,
-                &json!({ "op": "land", "do": "raise", "at": [0, 0] })
-            )
-            .unwrap_err()
-            .contains("no land")
-        );
+        s.add(Object { position: [30.0, 1.0, 30.0], size: [2.0; 3], ..Default::default() });
+        assert!(apply(&mut s, &json!({ "op": "land", "do": "raise", "at": [0, 0] })).unwrap_err().contains("no land"));
         for shape in SHAPES {
-            apply(
-                &mut s,
-                &json!({ "do": "make", "shape": shape.0, "size": 500, "height": 60 }),
-            )
-            .unwrap();
+            apply(&mut s, &json!({ "do": "make", "shape": shape.0, "size": 500, "height": 60 })).unwrap();
         }
         let top = |s: &Scene, x: f32, z: f32| s.land.as_ref().unwrap().height(Vec2::new(x, z));
-        assert!(
-            (s.objects[0].position[1] - 1.0 - top(&s, 30.0, 30.0)).abs() < 0.01,
-            "what stood on the ground still does"
-        );
+        assert!((s.objects[0].position[1] - 1.0 - top(&s, 30.0, 30.0)).abs() < 0.01, "what stood on the ground still does");
         assert!((s.spawn[1] - 0.05 - top(&s, 0.0, 0.0)).abs() < 0.01);
         let before = top(&s, 50.0, 50.0);
-        apply(
-            &mut s,
-            &json!({ "do": "raise", "along": [[0, 50], [100, 50]], "radius": 30, "amount": 12 }),
-        )
-        .unwrap();
+        apply(&mut s, &json!({ "do": "raise", "along": [[0, 50], [100, 50]], "radius": 30, "amount": 12 })).unwrap();
         assert!((top(&s, 50.0, 50.0) - before - 12.0).abs() < 0.01);
-        apply(
-            &mut s,
-            &json!({ "do": "flatten", "at": [-50, -50], "radius": 20, "height": 9, "soft": 0.5 }),
-        )
-        .unwrap();
+        apply(&mut s, &json!({ "do": "flatten", "at": [-50, -50], "radius": 20, "height": 9, "soft": 0.5 })).unwrap();
         assert!((top(&s, -50.0, -50.0) - 9.0).abs() < 0.01);
         apply(&mut s, &json!({ "do": "grid", "from": [-200, -200], "to": [200, 200], "heights": [[0, 0, 0], [0, 40, 0], [0, 0, 20]] })).unwrap();
         assert!((top(&s, 0.0, 0.0) - 40.0).abs() < 0.3);
-        apply(
-            &mut s,
-            &json!({ "do": "paint", "at": [0, 0], "radius": 10, "layer": "sand" }),
-        )
-        .unwrap();
+        apply(&mut s, &json!({ "do": "paint", "at": [0, 0], "radius": 10, "layer": "sand" })).unwrap();
         assert_eq!(s.land.as_ref().unwrap().layer_at(Vec2::ZERO), 3);
         apply(&mut s, &json!({ "do": "settings", "steep": 50, "layers": [{ "tint": "#889944" }, null, { "material": "bricks" }] })).unwrap();
         let l = s.land.as_ref().unwrap();
-        assert!(
-            l.steep == 50.0
-                && l.layers[0].tint == Some(Rgb::hex(0x889944))
-                && l.layers[2].material == Material::Bricks
-        );
+        assert!(l.steep == 50.0 && l.layers[0].tint == Some(Rgb::hex(0x889944)) && l.layers[2].material == Material::Bricks);
         for (bad, says) in [
             (json!({ "do": "dig" }), "'do' must be"),
-            (
-                json!({ "do": "paint", "at": [0, 0], "layer": "mud" }),
-                "grass, earth",
-            ),
+            (json!({ "do": "paint", "at": [0, 0], "layer": "mud" }), "grass, earth"),
             (json!({ "do": "make", "shape": "moon" }), "hills"),
             (json!({ "do": "make", "size": 90000 }), "wide"),
             (json!({ "do": "road", "along": [[0, 0]] }), "two places"),

@@ -10,18 +10,8 @@ pub struct Preset {
     knobs: &'static str,
 }
 
-const fn p(
-    group: &'static str,
-    name: &'static str,
-    about: &'static str,
-    knobs: &'static str,
-) -> Preset {
-    Preset {
-        name,
-        group,
-        about,
-        knobs,
-    }
+const fn p(group: &'static str, name: &'static str, about: &'static str, knobs: &'static str) -> Preset {
+    Preset { name, group, about, knobs }
 }
 
 #[rustfmt::skip]
@@ -92,46 +82,24 @@ fn fields(p: &Preset) -> Value {
 }
 
 pub fn find(name: &str) -> Option<Patch> {
-    PRESETS
-        .iter()
-        .find(|p| p.name == name)
-        .and_then(|p| serde_json::from_value(fields(p)).ok())
+    PRESETS.iter().find(|p| p.name == name).and_then(|p| serde_json::from_value(fields(p)).ok())
 }
 
 #[cfg(test)]
 pub fn all() -> impl Iterator<Item = (&'static str, Patch)> {
-    PRESETS.iter().map(|p| {
-        (
-            p.name,
-            find(p.name).unwrap_or_else(|| panic!("the preset {} can't be read", p.name)),
-        )
-    })
+    PRESETS.iter().map(|p| (p.name, find(p.name).unwrap_or_else(|| panic!("the preset {} can't be read", p.name))))
 }
 
 /// "piano", or {"preset": "piano", "bright": 0.8}: the preset with the changes on top.
 /// Saved instruments say `from` instead, so that settings changed back to the usual ones stay that way.
 pub fn resolve(v: &Value) -> Result<Value, String> {
     let name = v.as_str().or(v["preset"].as_str());
-    let Some(name) = name.filter(|n| !n.is_empty()) else {
-        return Ok(v.clone());
-    };
+    let Some(name) = name.filter(|n| !n.is_empty()) else { return Ok(v.clone()) };
     let Some(p) = PRESETS.iter().find(|p| p.name == name) else {
-        return Err(format!(
-            "there is no instrument '{name}'. There are: {}",
-            PRESETS
-                .iter()
-                .map(|p| p.name)
-                .collect::<Vec<_>>()
-                .join(", ")
-        ));
+        return Err(format!("there is no instrument '{name}'. There are: {}", PRESETS.iter().map(|p| p.name).collect::<Vec<_>>().join(", ")));
     };
     let mut all = fields(p);
-    for (k, v) in v
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter(|(k, _)| *k != "preset")
-    {
+    for (k, v) in v.as_object().into_iter().flatten().filter(|(k, _)| *k != "preset") {
         all[k] = v.clone();
     }
     Ok(all)

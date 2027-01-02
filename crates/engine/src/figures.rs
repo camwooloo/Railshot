@@ -82,26 +82,13 @@ pub struct Figures {
 
 impl Figures {
     /// `bases` are the first corners of the models, which are numbered from `first` on.
-    pub fn new(
-        device: &wgpu::Device,
-        models: &[&Model],
-        bases: &[u32],
-        first: usize,
-        still: u32,
-    ) -> Option<Self> {
+    pub fn new(device: &wgpu::Device, models: &[&Model], bases: &[u32], first: usize, still: u32) -> Option<Self> {
         let (mut kinds, mut shares) = (vec![], vec![]);
         for (i, m) in models.iter().enumerate() {
-            let Some(r) = m.rig.as_ref().filter(|_| m.drawing.is_none()) else {
-                continue;
-            };
+            let Some(r) = m.rig.as_ref().filter(|_| m.drawing.is_none()) else { continue };
             kinds.push(Kind {
-                mesh: first + i,
-                rest: bases[i],
-                count: m.mesh.vertices.len() as u32,
-                shares: shares.len() as u32,
-                size: m.size,
-                joints: r.joint_count(),
-                reach: r.reach,
+                mesh: first + i, rest: bases[i], count: m.mesh.vertices.len() as u32, shares: shares.len() as u32, size: m.size,
+                joints: r.joint_count(), reach: r.reach,
             });
             shares.extend_from_slice(&r.shares);
         }
@@ -109,80 +96,31 @@ impl Figures {
             return None;
         }
         let entry = |binding, ty, has_dynamic_offset| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::COMPUTE,
-            count: None,
-            ty: wgpu::BindingType::Buffer {
-                ty,
-                has_dynamic_offset,
-                min_binding_size: None,
-            },
+            binding, visibility: wgpu::ShaderStages::COMPUTE, count: None,
+            ty: wgpu::BindingType::Buffer { ty, has_dynamic_offset, min_binding_size: None },
         };
         let list = |read_only| wgpu::BufferBindingType::Storage { read_only };
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("figures"),
-            entries: &[
-                entry(0, wgpu::BufferBindingType::Uniform, true),
-                entry(1, list(false), false),
-                entry(2, list(true), false),
-                entry(3, list(true), false),
-                entry(4, list(true), false),
-            ],
+            entries: &[entry(0, wgpu::BufferBindingType::Uniform, true), entry(1, list(false), false), entry(2, list(true), false), entry(3, list(true), false), entry(4, list(true), false)],
         });
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("pose"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("shaders/pose.wgsl").into()),
-        });
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("pose"), source: wgpu::ShaderSource::Wgsl(include_str!("shaders/pose.wgsl").into()) });
         let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
             label: Some("pose"),
-            layout: Some(
-                &device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                    label: None,
-                    bind_group_layouts: &[Some(&layout)],
-                    immediate_size: 0,
-                }),
-            ),
-            module: &module,
-            entry_point: Some("main"),
-            compilation_options: Default::default(),
-            cache: None,
+            layout: Some(&device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&layout)], immediate_size: 0 })),
+            module: &module, entry_point: Some("main"), compilation_options: Default::default(), cache: None,
         });
         let shares = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("shares"),
-            contents: bytemuck::cast_slice(&shares),
-            usage: wgpu::BufferUsages::STORAGE,
+            label: Some("shares"), contents: bytemuck::cast_slice(&shares), usage: wgpu::BufferUsages::STORAGE,
         });
         let empty = Self::buffer(device, 16, wgpu::BufferUsages::STORAGE);
         let l = device.limits();
-        let most = l
-            .max_buffer_size
-            .min(l.max_storage_buffer_binding_size as u64)
-            .min(u32::MAX as u64)
-            / EACH;
-        Some(Self {
-            most,
-            keep: false,
-            kinds,
-            slots: vec![],
-            pipeline,
-            layout,
-            shares,
-            data: empty.clone(),
-            firsts: empty.clone(),
-            joints: empty,
-            group: None,
-            still,
-            room: 0,
-        })
+        let most = l.max_buffer_size.min(l.max_storage_buffer_binding_size as u64).min(u32::MAX as u64) / EACH;
+        Some(Self { most, keep: false, kinds, slots: vec![], pipeline, layout, shares, data: empty.clone(), firsts: empty.clone(), joints: empty, group: None, still, room: 0 })
     }
 
     fn buffer(device: &wgpu::Device, size: u64, usage: wgpu::BufferUsages) -> wgpu::Buffer {
-        device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("figures"),
-            size,
-            usage: usage | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        })
+        device.create_buffer(&wgpu::BufferDescriptor { label: Some("figures"), size, usage: usage | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false })
     }
 
     /// Bytes from a figure to where it was in the last picture.
@@ -191,18 +129,13 @@ impl Figures {
     }
     /// The mesh, first corner and reach of every figure, in the order of their numbers.
     pub fn meshes(&self) -> impl Iterator<Item = (usize, u32, Vec3)> {
-        self.slots
-            .iter()
-            .map(|s| (self.kinds[s.kind].mesh, s.now, self.kinds[s.kind].reach))
+        self.slots.iter().map(|s| (self.kinds[s.kind].mesh, s.now, self.kinds[s.kind].reach))
     }
 
     /// Find a place for each of these. The figures of one model always get the same places, in the same order.
     /// Those that don't fit on the card get none. The second value tells that there were too few, so everything has moved.
     pub fn assign(&mut self, wanted: &[usize]) -> (Vec<Option<usize>>, bool) {
-        let kinds: Vec<Option<usize>> = wanted
-            .iter()
-            .map(|m| self.kinds.iter().position(|k| k.mesh == *m))
-            .collect();
+        let kinds: Vec<Option<usize>> = wanted.iter().map(|m| self.kinds.iter().position(|k| k.mesh == *m)).collect();
         let mut grown = false;
         for k in 0..self.kinds.len() {
             let need = kinds.iter().filter(|w| **w == Some(k)).count();
@@ -214,15 +147,7 @@ impl Figures {
                     break;
                 }
                 self.room += self.kinds[k].count;
-                self.slots.push(Slot {
-                    kind: k,
-                    now: 0,
-                    joints: 0,
-                    pose: vec![],
-                    drawn: vec![],
-                    state: State::Still,
-                    late: false,
-                });
+                self.slots.push(Slot { kind: k, now: 0, joints: 0, pose: vec![], drawn: vec![], state: State::Still, late: false });
                 grown = true;
             }
         }
@@ -248,10 +173,7 @@ impl Figures {
     /// A larger buffer for all corners, with those that stand still already in it.
     pub fn grow(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, corners: &mut wgpu::Buffer) {
         let bigger = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("vertices"),
-            size: (self.still + self.room * 2) as u64 * EACH,
-            usage: corners.usage(),
-            mapped_at_creation: false,
+            label: Some("vertices"), size: (self.still + self.room * 2) as u64 * EACH, usage: corners.usage(), mapped_at_creation: false,
         });
         // The parts and pictures of each corner never change, so they are copied once.
         let mut encoder = device.create_command_encoder(&Default::default());
@@ -259,61 +181,27 @@ impl Figures {
         for s in &self.slots {
             let k = &self.kinds[s.kind];
             for to in [s.now, s.now + self.room] {
-                encoder.copy_buffer_to_buffer(
-                    corners,
-                    k.rest as u64 * EACH,
-                    &bigger,
-                    to as u64 * EACH,
-                    k.count as u64 * EACH,
-                );
+                encoder.copy_buffer_to_buffer(corners, k.rest as u64 * EACH, &bigger, to as u64 * EACH, k.count as u64 * EACH);
             }
         }
         queue.submit([encoder.finish()]);
         *corners = bigger;
         let joints: usize = self.slots.iter().map(|s| self.kinds[s.kind].joints).sum();
-        self.joints = Self::buffer(
-            device,
-            joints.max(1) as u64 * 2 * 48,
-            wgpu::BufferUsages::STORAGE,
-        );
-        self.data = Self::buffer(
-            device,
-            (self.slots.len() * 2 * size_of::<Data>()) as u64,
-            wgpu::BufferUsages::STORAGE,
-        );
-        self.firsts = Self::buffer(
-            device,
-            self.kinds.len() as u64 * STRIDE,
-            wgpu::BufferUsages::UNIFORM,
-        );
+        self.joints = Self::buffer(device, joints.max(1) as u64 * 2 * 48, wgpu::BufferUsages::STORAGE);
+        self.data = Self::buffer(device, (self.slots.len() * 2 * size_of::<Data>()) as u64, wgpu::BufferUsages::STORAGE);
+        self.firsts = Self::buffer(device, self.kinds.len() as u64 * STRIDE, wgpu::BufferUsages::UNIFORM);
         self.group = Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("figures"),
             layout: &self.layout,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
-                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                        buffer: &self.firsts,
-                        offset: 0,
-                        size: wgpu::BufferSize::new(16),
-                    }),
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &self.firsts, offset: 0, size: wgpu::BufferSize::new(16) }),
                 },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: corners.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: self.shares.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 3,
-                    resource: self.joints.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 4,
-                    resource: self.data.as_entire_binding(),
-                },
+                wgpu::BindGroupEntry { binding: 1, resource: corners.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 2, resource: self.shares.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 3, resource: self.joints.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 4, resource: self.data.as_entire_binding() },
             ],
         }));
     }
@@ -340,25 +228,14 @@ impl Figures {
     /// Work out the shapes that have changed. Returns which these are.
     /// Only those that are `seen` are bent. The others wait until they are.
     /// `keep` asks for the shapes of the last picture too, which moving things are drawn with.
-    pub fn draw(
-        &mut self,
-        queue: &wgpu::Queue,
-        encoder: &mut wgpu::CommandEncoder,
-        keep: bool,
-        seen: impl Fn(usize) -> bool,
-    ) -> Vec<usize> {
+    pub fn draw(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, keep: bool, seen: impl Fn(usize) -> bool) -> Vec<usize> {
         if keep && !self.keep {
             for s in self.slots.iter_mut().filter(|s| !s.pose.is_empty()) {
                 s.state = State::Fresh;
             }
         }
         self.keep = keep;
-        for (i, s) in self
-            .slots
-            .iter_mut()
-            .enumerate()
-            .filter(|(_, s)| s.state != State::Still)
-        {
+        for (i, s) in self.slots.iter_mut().enumerate().filter(|(_, s)| s.state != State::Still) {
             let seen = seen(i);
             if seen && s.late {
                 // Where it was in the last picture is not where it was last bent.
@@ -366,27 +243,13 @@ impl Figures {
             }
             s.late = !seen;
         }
-        let Some(group) = self.group.as_ref().filter(|_| {
-            self.slots
-                .iter()
-                .any(|s| s.state != State::Still && !s.late)
-        }) else {
-            return vec![];
-        };
+        let Some(group) = self.group.as_ref().filter(|_| self.slots.iter().any(|s| s.state != State::Still && !s.late)) else { return vec![] };
         let mut changed = vec![];
         // One step for each kind. The card finishes one step before it starts the next, so a step for each figure would be slow.
         let mut lists: Vec<Vec<Data>> = vec![vec![]; self.kinds.len()];
-        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
-            label: Some("figures"),
-            timestamp_writes: None,
-        });
+        let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("figures"), timestamp_writes: None });
         pass.set_pipeline(&self.pipeline);
-        for (i, s) in self
-            .slots
-            .iter_mut()
-            .enumerate()
-            .filter(|(_, s)| s.state != State::Still && !s.late)
-        {
+        for (i, s) in self.slots.iter_mut().enumerate().filter(|(_, s)| s.state != State::Still && !s.late) {
             let k = &self.kinds[s.kind];
             if s.state != State::Settle {
                 changed.push(i);
@@ -397,56 +260,27 @@ impl Figures {
             if s.state != State::Moved {
                 s.drawn.clone_from(&s.pose);
             }
-            queue.write_buffer(
-                &self.joints,
-                s.joints as u64 * 48,
-                bytemuck::cast_slice(&s.pose),
-            );
+            queue.write_buffer(&self.joints, s.joints as u64 * 48, bytemuck::cast_slice(&s.pose));
             if keep {
-                queue.write_buffer(
-                    &self.joints,
-                    (s.joints as usize + k.joints) as u64 * 48,
-                    bytemuck::cast_slice(&s.drawn),
-                );
+                queue.write_buffer(&self.joints, (s.joints as usize + k.joints) as u64 * 48, bytemuck::cast_slice(&s.drawn));
             }
             s.drawn.clone_from(&s.pose);
             let data = Data {
-                rest: k.rest,
-                now: s.now,
-                count: k.count,
-                shares: k.shares,
-                joints: s.joints,
-                spare: [0; 3],
-                size: k.size.extend(0.0),
+                rest: k.rest, now: s.now, count: k.count, shares: k.shares, joints: s.joints,
+                spare: [0; 3], size: k.size.extend(0.0),
             };
             lists[s.kind].push(data);
             if keep {
                 // Where it was is worked out like another figure. Copying it from there takes several times as long.
-                lists[s.kind].push(Data {
-                    now: s.now + self.room,
-                    joints: s.joints + k.joints as u32,
-                    ..data
-                });
+                lists[s.kind].push(Data { now: s.now + self.room, joints: s.joints + k.joints as u32, ..data });
             }
-            s.state = if s.state == State::Settle || s.state == State::Fresh {
-                State::Still
-            } else {
-                State::Settle
-            };
+            s.state = if s.state == State::Settle || s.state == State::Fresh { State::Still } else { State::Settle };
         }
         let mut first = 0;
         for (i, list) in lists.iter().enumerate().filter(|l| !l.1.is_empty()) {
             let at = i as u64 * STRIDE;
-            queue.write_buffer(
-                &self.firsts,
-                at,
-                bytemuck::cast_slice(&[first as u32, 0, 0, 0]),
-            );
-            queue.write_buffer(
-                &self.data,
-                (first * size_of::<Data>()) as u64,
-                bytemuck::cast_slice(list),
-            );
+            queue.write_buffer(&self.firsts, at, bytemuck::cast_slice(&[first as u32, 0, 0, 0]));
+            queue.write_buffer(&self.data, (first * size_of::<Data>()) as u64, bytemuck::cast_slice(list));
             pass.set_bind_group(0, group, &[at as u32]);
             pass.dispatch_workgroups(self.kinds[i].count.div_ceil(64), list.len() as u32, 1);
             first += list.len();
@@ -464,12 +298,7 @@ mod tests {
     use std::sync::Arc;
 
     fn read(device: &wgpu::Device, queue: &wgpu::Queue, from: &wgpu::Buffer) -> Vec<Vertex> {
-        let to = device.create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: from.size(),
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let to = device.create_buffer(&wgpu::BufferDescriptor { label: None, size: from.size(), usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
         let mut e = device.create_command_encoder(&Default::default());
         e.copy_buffer_to_buffer(from, 0, &to, 0, from.size());
         queue.submit([e.finish()]);
@@ -481,74 +310,29 @@ mod tests {
     /// Runs on the processor, with the graphics card that Windows pretends to have.
     #[test]
     fn the_card_bends_shapes_as_planned() {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-            backends: wgpu::Backends::DX12,
-            ..wgpu::InstanceDescriptor::new_without_display_handle()
-        });
-        let ask = wgpu::RequestAdapterOptions {
-            force_fallback_adapter: true,
-            ..Default::default()
-        };
-        let Ok(adapter) = pollster::block_on(instance.request_adapter(&ask)) else {
-            return;
-        };
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends: wgpu::Backends::DX12, ..wgpu::InstanceDescriptor::new_without_display_handle() });
+        let ask = wgpu::RequestAdapterOptions { force_fallback_adapter: true, ..Default::default() };
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&ask)) else { return };
+        let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
 
         let size = Vec3::new(0.5, 2.0, 1.0);
-        let shares = vec![
-            Share::new(vec![(0, 1.0)]),
-            Share::new(vec![(1, 1.0)]),
-            Share::new(vec![(0, 0.25), (1, 0.75)]),
-        ];
+        let shares = vec![Share::new(vec![(0, 1.0)]), Share::new(vec![(1, 1.0)]), Share::new(vec![(0, 0.25), (1, 0.75)])];
         let mut mesh = Mesh::default();
         let normal = Vec3::new(0.6, 0.0, 0.8);
-        for p in [
-            Vec3::new(0.5, -0.5, 0.0),
-            Vec3::new(-0.5, 0.5, 0.2),
-            Vec3::new(0.1, 0.0, -0.5),
-        ] {
-            mesh.vertices.push(Vertex {
-                pos: p.to_array(),
-                normal: (normal * size).normalize().to_array(),
-                tangent: [1.0, 0.0, 0.0],
-                uv: [0.3, 0.7],
-                part: 7,
-            });
+        for p in [Vec3::new(0.5, -0.5, 0.0), Vec3::new(-0.5, 0.5, 0.2), Vec3::new(0.1, 0.0, -0.5)] {
+            mesh.vertices.push(Vertex { pos: p.to_array(), normal: (normal * size).normalize().to_array(), tangent: [1.0, 0.0, 0.0], uv: [0.3, 0.7], part: 7 });
         }
         let rig = Rig::new(pole(), Mat4::from_translation(-Vec3::Y), shares);
         let bent = rig.clips[0].places[rig.clips[0].places.len() - 2..].to_vec();
-        let model = Model {
-            mesh,
-            size,
-            parts: vec![],
-            surfaces: vec![],
-            centre: Vec3::ZERO,
-            lamps: vec![],
-            rig: Some(Arc::new(rig)),
-            drawing: None,
-        };
+        let model = Model { mesh, size, parts: vec![], surfaces: vec![], centre: Vec3::ZERO, lamps: vec![], rig: Some(Arc::new(rig)), drawing: None };
         let rig = model.rig.as_ref().unwrap();
 
         // One corner of something else comes first.
-        let other = Vertex {
-            pos: [9.0; 3],
-            normal: [0.0; 3],
-            tangent: [0.0; 3],
-            uv: [0.0; 2],
-            part: 1,
-        };
-        let all: Vec<Vertex> = [other]
-            .into_iter()
-            .chain(model.mesh.vertices.iter().copied())
-            .collect();
+        let other = Vertex { pos: [9.0; 3], normal: [0.0; 3], tangent: [0.0; 3], uv: [0.0; 2], part: 1 };
+        let all: Vec<Vertex> = [other].into_iter().chain(model.mesh.vertices.iter().copied()).collect();
         let mut corners = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None,
-            contents: bytemuck::cast_slice(&all),
-            usage: wgpu::BufferUsages::VERTEX
-                | wgpu::BufferUsages::STORAGE
-                | wgpu::BufferUsages::COPY_SRC
-                | wgpu::BufferUsages::COPY_DST,
+            label: None, contents: bytemuck::cast_slice(&all),
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
         });
         let mut f = Figures::new(&device, &[&model], &[1], 5, 4).unwrap();
         assert_eq!(f.assign(&[5]), (vec![Some(0)], true));
@@ -568,13 +352,8 @@ mod tests {
         let (rest, bow) = (rig.figure(&rig.rest), rig.figure(&bent));
         let check = |v: &[Vertex], pose: &Figure, what: &str| {
             for i in 0..3 {
-                let expected =
-                    rig.moved(pose, i, Vec3::from(model.mesh.vertices[i].pos) * size) / size;
-                assert!(
-                    expected.distance(v[i].pos.into()) < 1e-3,
-                    "{what}, corner {i}: {expected} is {:?}",
-                    v[i].pos
-                );
+                let expected = rig.moved(pose, i, Vec3::from(model.mesh.vertices[i].pos) * size) / size;
+                assert!(expected.distance(v[i].pos.into()) < 1e-3, "{what}, corner {i}: {expected} is {:?}", v[i].pos);
             }
         };
         f.pose(0, &rest, true);
@@ -588,14 +367,7 @@ mod tests {
         check(&v[13..], &bow, "bent before");
         assert_eq!((v[8].uv, v[8].part, v[0].pos), ([0.3, 0.7], 7, [9.0; 3]));
         let turned = glam::Quat::from_rotation_z(1.0) * normal;
-        assert!(
-            (Vec3::from(v[8].normal) / size)
-                .normalize()
-                .distance(turned)
-                < 1e-3,
-            "{:?}",
-            v[8].normal
-        );
+        assert!((Vec3::from(v[8].normal) / size).normalize().distance(turned) < 1e-3, "{:?}", v[8].normal);
         assert_eq!(draw(&mut f).0, [0usize; 0], "nothing moved");
 
         // It bends, and one picture later the old shape has caught up.

@@ -19,6 +19,7 @@ cargo build --profile fast             # quicker build while working
 cargo build --release -p railshot --features dlss   # with NVIDIA DLSS. Set DLSS_SDK to the SDK's folder first
 ```
 
+- Never run `cargo fmt` on the engine, `mcp`, `front` or `start`: their code isn't laid out by rustfmt, and it would rewrite every file. Only `crates/valengine` is.
 - Close the engine before building it. While Claude is connected, `railshot-mcp.exe` is in use, so build
   only the engine with `-p railshot`.
 - If `cargo` is missing or a build can't find a library file, a CI runner on the same computer may have cleared

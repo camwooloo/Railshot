@@ -4,10 +4,7 @@ use super::{Cut, Ease, Finish, What, bake, shape};
 use serde_json::json;
 
 fn names<T: serde::Serialize>(all: &[(T, &str)]) -> String {
-    all.iter()
-        .map(|a| json!(a.0).as_str().unwrap_or("").to_string())
-        .collect::<Vec<_>>()
-        .join(", ")
+    all.iter().map(|a| json!(a.0).as_str().unwrap_or("").to_string()).collect::<Vec<_>>().join(", ")
 }
 
 pub fn guide() -> String {
@@ -78,62 +75,14 @@ mod tests {
     #[test]
     fn the_guide_names_everything() {
         let g = super::guide();
-        let l = Layer {
-            path: "M".into(),
-            x: 1.0,
-            y: 1.0,
-            turn: 1.0,
-            points: 3,
-            inner: Some(0.5),
-            round: 1.0,
-            bend: 0.1,
-            hollow: 1.0,
-            copies: 2,
-            around: 1.0,
-            spread: Some(1.0),
-            start: 1.0,
-            apart: 1.0,
-            mirror: true,
-            color: Some(crate::scene::Rgb([1, 2, 3])),
-            finish: super::Finish::Gem,
-            sunk: true,
-            fold: 1.0,
-            bright: Some(1.0),
-            shadow: 1.0,
-            glow: 1.0,
-            solid: Some(1.0),
-            hidden: true,
-            ..Default::default()
-        };
-        let m = Move {
-            layer: "a".into(),
-            long: Some(1.0),
-            ease: Some(super::Ease::Even),
-            cut: super::Cut::Shards,
-            far: Some(1.0),
-            count: Some(1),
-            size: Some(1.0),
-            before: Some(0.0),
-            power: Some(1.0),
-            inwards: true,
-            again: 1.0,
-            sound: "a".into(),
-            ..Default::default()
-        };
+        let l = Layer { path: "M".into(), x: 1.0, y: 1.0, turn: 1.0, points: 3, inner: Some(0.5), round: 1.0, bend: 0.1, hollow: 1.0, copies: 2, around: 1.0, spread: Some(1.0), start: 1.0, apart: 1.0, mirror: true, color: Some(crate::scene::Rgb([1, 2, 3])), finish: super::Finish::Gem, sunk: true, fold: 1.0, bright: Some(1.0), shadow: 1.0, glow: 1.0, solid: Some(1.0), hidden: true, ..Default::default() };
+        let m = Move { layer: "a".into(), long: Some(1.0), ease: Some(super::Ease::Even), cut: super::Cut::Shards, far: Some(1.0), count: Some(1), size: Some(1.0), before: Some(0.0), power: Some(1.0), inwards: true, again: 1.0, sound: "a".into(), ..Default::default() };
         for v in [serde_json::json!(l), serde_json::json!(m)] {
             for f in v.as_object().unwrap().keys() {
                 assert!(g.contains(f.as_str()), "{f}");
             }
         }
-        for w in [
-            "{shapes}",
-            "{icons}",
-            "{materials}",
-            "{finishes}",
-            "{cuts}",
-            "{eases}",
-            "{dos}",
-        ] {
+        for w in ["{shapes}", "{icons}", "{materials}", "{finishes}", "{cuts}", "{eases}", "{dos}"] {
             assert!(!g.contains(w));
         }
         assert!(g.len() < 9000, "{}", g.len());

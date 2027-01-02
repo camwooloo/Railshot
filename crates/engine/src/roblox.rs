@@ -37,11 +37,7 @@ pub enum Side {
 }
 
 impl Side {
-    pub const ALL: [(Side, &'static str); 3] = [
-        (Side::Server, "server"),
-        (Side::Client, "client"),
-        (Side::Module, "module"),
-    ];
+    pub const ALL: [(Side, &'static str); 3] = [(Side::Server, "server"), (Side::Client, "client"), (Side::Module, "module")];
     pub fn word(self) -> &'static str {
         Self::ALL[self as usize].1
     }
@@ -52,16 +48,8 @@ impl Side {
 
 /// `coins.server` as its name and side.
 pub fn part(name: &str) -> Result<(&str, Side), String> {
-    let (stem, word) = name.rsplit_once('.').ok_or_else(|| {
-        format!(
-            "'{name}' needs to say where it runs: {name}.server, {name}.client or {name}.module"
-        )
-    })?;
-    let side = Side::ALL
-        .iter()
-        .find(|s| s.1 == word)
-        .ok_or_else(|| format!("'{name}' has to end in .server, .client or .module"))?
-        .0;
+    let (stem, word) = name.rsplit_once('.').ok_or_else(|| format!("'{name}' needs to say where it runs: {name}.server, {name}.client or {name}.module"))?;
+    let side = Side::ALL.iter().find(|s| s.1 == word).ok_or_else(|| format!("'{name}' has to end in .server, .client or .module"))?.0;
     Ok((plain_name(stem)?, side))
 }
 
@@ -88,16 +76,7 @@ pub struct Place {
 
 impl Default for Place {
     fn default() -> Self {
-        Self {
-            scripts: vec![],
-            walk_speed: 16.0,
-            jump_height: 7.2,
-            gravity: 196.2,
-            health: 100.0,
-            respawn: 3.0,
-            camera_far: 128.0,
-            lowest: -200.0,
-        }
+        Self { scripts: vec![], walk_speed: 16.0, jump_height: 7.2, gravity: 196.2, health: 100.0, respawn: 3.0, camera_far: 128.0, lowest: -200.0 }
     }
 }
 
@@ -109,12 +88,7 @@ impl Place {
                 return Err(format!("the Roblox script '{s}' is there twice"));
             }
         }
-        let within = |name: &str, v: f32, low: f32, high: f32| {
-            (low..=high)
-                .contains(&v)
-                .then_some(())
-                .ok_or_else(|| format!("{name} of the Roblox game must be from {low} to {high}"))
-        };
+        let within = |name: &str, v: f32, low: f32, high: f32| (low..=high).contains(&v).then_some(()).ok_or_else(|| format!("{name} of the Roblox game must be from {low} to {high}"));
         within("walk_speed", self.walk_speed, 0.0, 500.0)?;
         within("jump_height", self.jump_height, 0.0, 300.0)?;
         within("gravity", self.gravity, 1.0, 1000.0)?;
@@ -127,11 +101,7 @@ impl Place {
     /// The player of this engine with the same pace, for trying the game out.
     pub fn player(&self) -> crate::scene::PlayerSettings {
         crate::scene::PlayerSettings {
-            kind: if self.camera_far < 1.0 {
-                crate::scene::PlayerKind::FirstPerson
-            } else {
-                crate::scene::PlayerKind::ThirdPerson
-            },
+            kind: if self.camera_far < 1.0 { crate::scene::PlayerKind::FirstPerson } else { crate::scene::PlayerKind::ThirdPerson },
             walk_speed: self.walk_speed / STUDS,
             run_speed: self.walk_speed / STUDS,
             jump_height: self.jump_height / STUDS,
@@ -155,58 +125,30 @@ macro_rules! ready {
 }
 /// Scripts that come with the engine. They look for parts with a tag, so they work without changing a line.
 pub const READY: &[Ready] = ready!(
-    "coins.server",
-    "checkpoints.server",
-    "hazards.server",
-    "springs.client",
-    "movers.server",
-    "spinners.client",
-    "crumble.server",
-    "doors.server",
-    "goal.server",
-    "saving.server",
-    "messages.client",
-    "rounds.server",
-    "tycoon.server",
-    "hud.client",
-    "sprint.client",
+    "coins.server", "checkpoints.server", "hazards.server", "springs.client", "movers.server", "spinners.client", "crumble.server", "doors.server", "goal.server", "saving.server",
+    "messages.client", "rounds.server", "tycoon.server", "hud.client", "sprint.client",
 );
 
 impl Ready {
     /// The comment at the top: what it does, its tags and their settings.
     pub fn about(&self) -> String {
-        self.source
-            .lines()
-            .map_while(|l| l.strip_prefix("-- "))
-            .collect::<Vec<_>>()
-            .join(" ")
+        self.source.lines().map_while(|l| l.strip_prefix("-- ")).collect::<Vec<_>>().join(" ")
     }
 }
 
 pub fn file(root: &Path, name: &str) -> Result<PathBuf, String> {
     let (stem, side) = part(name)?;
-    Ok(root.join(FOLDER).join(if side == Side::Module {
-        format!("{stem}.luau")
-    } else {
-        format!("{stem}.{}.luau", side.word())
-    }))
+    Ok(root.join(FOLDER).join(if side == Side::Module { format!("{stem}.luau") } else { format!("{stem}.{}.luau", side.word()) }))
 }
 
 /// The project's own scripts, whether the open scene uses them or not.
 pub fn own(root: &Path) -> Vec<String> {
-    let files = std::fs::read_dir(root.join(FOLDER))
-        .into_iter()
-        .flatten()
-        .flatten();
+    let files = std::fs::read_dir(root.join(FOLDER)).into_iter().flatten().flatten();
     let mut all: Vec<String> = files
         .filter_map(|f| {
             let name = f.file_name().into_string().ok()?;
             let stem = name.strip_suffix(".luau")?;
-            let full = if stem.ends_with(".server") || stem.ends_with(".client") {
-                stem.to_string()
-            } else {
-                format!("{stem}.module")
-            };
+            let full = if stem.ends_with(".server") || stem.ends_with(".client") { stem.to_string() } else { format!("{stem}.module") };
             part(&full).is_ok().then_some(full)
         })
         .collect();
@@ -216,10 +158,7 @@ pub fn own(root: &Path) -> Vec<String> {
 
 /// The text of a script: the project's own, or the one that comes with the engine.
 pub fn source(root: &Path, name: &str) -> Result<String, String> {
-    match (
-        std::fs::read_to_string(file(root, name)?),
-        READY.iter().find(|r| r.name == name),
-    ) {
+    match (std::fs::read_to_string(file(root, name)?), READY.iter().find(|r| r.name == name)) {
         (Ok(s), _) => Ok(s),
         (_, Some(r)) => Ok(r.source.into()),
         _ => Err(format!("there is no Roblox script '{name}'")),
@@ -230,9 +169,7 @@ pub fn source(root: &Path, name: &str) -> Result<String, String> {
 pub fn save(root: &Path, name: &str, text: &str) -> Result<Vec<String>, String> {
     let path = file(root, name)?;
     let notes = check(name, text)?;
-    std::fs::create_dir_all(root.join(FOLDER))
-        .and_then(|_| std::fs::write(&path, text))
-        .map_err(|e| format!("the script could not be saved: {e}"))?;
+    std::fs::create_dir_all(root.join(FOLDER)).and_then(|_| std::fs::write(&path, text)).map_err(|e| format!("the script could not be saved: {e}"))?;
     Ok(notes)
 }
 
@@ -241,23 +178,13 @@ pub fn save(root: &Path, name: &str, text: &str) -> Result<Vec<String>, String> 
 pub fn check(name: &str, text: &str) -> Result<Vec<String>, String> {
     let (_, side) = part(name)?;
     if text.len() > LONGEST {
-        return Err(format!(
-            "Roblox takes scripts of {LONGEST} letters at most, and this has {}. Put a part of it into a module",
-            text.len()
-        ));
+        return Err(format!("Roblox takes scripts of {LONGEST} letters at most, and this has {}. Put a part of it into a module", text.len()));
     }
     let lua = mlua::Lua::new();
-    lua.load(text)
-        .set_name(format!("={name}"))
-        .into_function()
-        .map_err(|e| {
-            let e = e.to_string();
-            e.lines()
-                .next()
-                .unwrap_or_default()
-                .trim_start_matches("syntax error: ")
-                .to_string()
-        })?;
+    lua.load(text).set_name(format!("={name}")).into_function().map_err(|e| {
+        let e = e.to_string();
+        e.lines().next().unwrap_or_default().trim_start_matches("syntax error: ").to_string()
+    })?;
     let mut notes = vec![];
     for (i, line) in text.lines().enumerate() {
         let code = line.split("--").next().unwrap_or_default();
@@ -272,18 +199,8 @@ pub fn check(name: &str, text: &str) -> Result<Vec<String>, String> {
         for service in between(code, "GetService(") {
             if !values::is_class(service) {
                 say(format!("Roblox has no service '{service}'"));
-            } else if side == Side::Client
-                && [
-                    "ServerScriptService",
-                    "ServerStorage",
-                    "DataStoreService",
-                    "MessagingService",
-                ]
-                .contains(&service)
-            {
-                say(format!(
-                    "{service} is only there on the server, and this script runs on the player's device"
-                ));
+            } else if side == Side::Client && ["ServerScriptService", "ServerStorage", "DataStoreService", "MessagingService"].contains(&service) {
+                say(format!("{service} is only there on the server, and this script runs on the player's device"));
             }
         }
         if side == Side::Server && code.contains(".LocalPlayer") {
@@ -292,14 +209,8 @@ pub fn check(name: &str, text: &str) -> Result<Vec<String>, String> {
         if side == Side::Server && code.contains("UserInputService") {
             say("the server has no keys or mouse. Move this into a .client script and tell the server with a RemoteEvent".into());
         }
-        for (old, new) in [
-            ("wait(", "task.wait("),
-            ("spawn(", "task.spawn("),
-            ("delay(", "task.delay("),
-        ] {
-            let alone = code.match_indices(old).any(|(at, _)| {
-                !code[..at].ends_with(|c: char| c.is_alphanumeric() || "._:".contains(c))
-            });
+        for (old, new) in [("wait(", "task.wait("), ("spawn(", "task.spawn("), ("delay(", "task.delay(")] {
+            let alone = code.match_indices(old).any(|(at, _)| !code[..at].ends_with(|c: char| c.is_alphanumeric() || "._:".contains(c)));
             if alone {
                 say(format!("{old}) is out of date. Use {new})"));
             }
@@ -340,26 +251,10 @@ mod tests {
 
     #[test]
     fn mistakes_are_found() {
-        assert!(
-            check("a.server", "local x = = 1")
-                .unwrap_err()
-                .contains("a.server:1")
-        );
+        assert!(check("a.server", "local x = = 1").unwrap_err().contains("a.server:1"));
         let notes = check("a.server", "local p = Instance.new(\"Prat\")\nlocal s = game:GetService('Playrs')\nwait(1) task.wait(2)\nprint(game.Players.LocalPlayer) -- wait(1)").unwrap();
         assert_eq!(notes.len(), 4, "{notes:#?}");
-        assert!(
-            check(
-                "a.client",
-                "local s = game:GetService(\"DataStoreService\")"
-            )
-            .unwrap()
-            .len()
-                == 1
-        );
-        assert!(
-            check("a", "").is_err()
-                && check("a.other", "").is_err()
-                && check("../a.server", "").is_err()
-        );
+        assert!(check("a.client", "local s = game:GetService(\"DataStoreService\")").unwrap().len() == 1);
+        assert!(check("a", "").is_err() && check("a.other", "").is_err() && check("../a.server", "").is_err());
     }
 }

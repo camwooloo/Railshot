@@ -27,16 +27,8 @@ pub enum Tell {
     /// Go round between two samples.
     Round(Option<Range<usize>>),
     Gain(f32),
-    Key {
-        track: usize,
-        pitch: u8,
-        strong: f32,
-        long: Option<f32>,
-    },
-    KeyUp {
-        track: usize,
-        pitch: u8,
-    },
+    Key { track: usize, pitch: u8, strong: f32, long: Option<f32> },
+    KeyUp { track: usize, pitch: u8 },
 }
 
 #[derive(Default)]
@@ -71,15 +63,7 @@ impl Live {
         let shared = Arc::new(Shared::default());
         let s = shared.clone();
         std::thread::spawn(move || work(&s, piece, samples));
-        (
-            Self(shared.clone()),
-            Out {
-                shared,
-                from: [0.0; 2],
-                to: [0.0; 2],
-                between: 1.0,
-            },
-        )
+        (Self(shared.clone()), Out { shared, from: [0.0; 2], to: [0.0; 2], between: 1.0 })
     }
     pub fn tell(&self, t: Tell) {
         if let Ok(mut q) = self.0.tell.lock() {
@@ -105,11 +89,7 @@ impl Live {
     }
     /// The loudest moments since the last call: of each track, and of everything.
     pub fn peaks(&self) -> (Vec<f32>, f32) {
-        self.0
-            .peaks
-            .lock()
-            .map(|mut p| std::mem::take(&mut *p))
-            .unwrap_or_default()
+        self.0.peaks.lock().map(|mut p| std::mem::take(&mut *p)).unwrap_or_default()
     }
 }
 
@@ -119,11 +99,7 @@ fn work(s: &Shared, mut piece: Arc<Piece>, samples: Samples) {
     let (mut gain, mut want) = (0.5f32, 0.5f32);
     let mut seed = 1u32;
     while !s.over.load(Relaxed) {
-        let told = s
-            .tell
-            .lock()
-            .map(|mut q| std::mem::take(&mut *q))
-            .unwrap_or_default();
+        let told = s.tell.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default();
         for t in told {
             match t {
                 Tell::Piece(p, samples) => {
@@ -141,23 +117,9 @@ fn work(s: &Shared, mut piece: Arc<Piece>, samples: Samples) {
                 }
                 Tell::Round(r) => round = r.filter(|r| r.len() > STEP),
                 Tell::Gain(db) => want = from_db(db),
-                Tell::Key {
-                    track,
-                    pitch,
-                    strong,
-                    long,
-                } => {
+                Tell::Key { track, pitch, strong, long } => {
                     seed = seed.wrapping_add(0x9E37);
-                    mixer.key(
-                        track,
-                        Start {
-                            pitch,
-                            strong,
-                            long: long.map(|l| (l * RATE) as usize),
-                            seed,
-                            from: None,
-                        },
-                    );
+                    mixer.key(track, Start { pitch, strong, long: long.map(|l| (l * RATE) as usize), seed, from: None });
                 }
                 Tell::KeyUp { track, pitch } => mixer.key_up(track, pitch),
             }
@@ -167,9 +129,7 @@ fn work(s: &Shared, mut piece: Arc<Piece>, samples: Samples) {
             std::thread::sleep(Duration::from_millis(3));
             continue;
         }
-        let end = round
-            .as_ref()
-            .map_or((piece.seconds() * RATE) as usize, |r| r.end);
+        let end = round.as_ref().map_or((piece.seconds() * RATE) as usize, |r| r.end);
         let n = at.map_or(STEP, |a| STEP.min(end.saturating_sub(a).max(1)));
         let mut out = vec![[0f32; 2]; n];
         // Starting helpers costs a little time too, so they only come for larger pieces.
@@ -221,9 +181,7 @@ impl SoundData for Out {
 impl Sound for Out {
     fn process(&mut self, out: &mut [Frame], dt: f64, _: &Info) {
         // Never wait here: a missing moment is better than a stuck sound card.
-        let Ok(mut ready) = self.shared.ready.try_lock() else {
-            return out.fill(Frame::ZERO);
-        };
+        let Ok(mut ready) = self.shared.ready.try_lock() else { return out.fill(Frame::ZERO) };
         let step = dt * RATE as f64;
         for o in out {
             self.between += step;
@@ -233,10 +191,7 @@ impl Sound for Out {
                 self.to = ready.pop_front().unwrap_or_default();
             }
             let k = self.between as f32;
-            *o = Frame {
-                left: self.from[0] + (self.to[0] - self.from[0]) * k,
-                right: self.from[1] + (self.to[1] - self.from[1]) * k,
-            };
+            *o = Frame { left: self.from[0] + (self.to[0] - self.from[0]) * k, right: self.from[1] + (self.to[1] - self.from[1]) * k };
         }
     }
     fn finished(&self) -> bool {

@@ -1,10 +1,7 @@
 //! One note on an instrument, from its first moment until it can't be heard any more.
 
 use super::drums;
-use super::dsp::{
-    Adsr, BLOCK, Bank, Biquad, Pair, RATE, Random, Round, Soft, Svf, Tape, Tuned, Waves, hertz,
-    semitones, sides, waves,
-};
+use super::dsp::{Adsr, BLOCK, Bank, Biquad, Pair, RATE, Random, Round, Soft, Svf, Tape, Tuned, Waves, hertz, semitones, sides, waves};
 use super::patch::{Filter, Kind, Material, Patch, Wave};
 use std::f32::consts::{PI, TAU};
 use std::sync::Arc;
@@ -65,11 +62,7 @@ enum Source {
     Plucked(Box<Plucked>),
     Rings(Box<Rings>),
     Grains(Box<Grains>),
-    Clip {
-        data: Arc<Vec<Pair>>,
-        at: f64,
-        step: f64,
-    },
+    Clip { data: Arc<Vec<Pair>>, at: f64, step: f64 },
     Nothing,
 }
 
@@ -84,36 +77,21 @@ impl Voice {
         let gain = 1.0 - p.touch + p.touch * s.strong.powf(1.6);
         let v = 1.0 - p.touch + p.touch * s.strong;
         let source = match p.kind {
-            Kind::Synth | Kind::Ensemble | Kind::Choir => {
-                Source::Waves(Box::new(Group::new(p, note, v, &mut r)))
-            }
+            Kind::Synth | Kind::Ensemble | Kind::Choir => Source::Waves(Box::new(Group::new(p, note, v, &mut r))),
             Kind::Plucked => Source::Plucked(Box::new(Plucked::new(p, hz, v, &mut r))),
             Kind::Struck => Source::Rings(Box::new(Rings::struck(p, note, v, &mut r))),
             Kind::Piano => Source::Rings(Box::new(Rings::piano(p, note, v, &mut r))),
             Kind::Grains => Source::Grains(Box::new(Grains::new(p, hz, &mut r))),
-            Kind::Drums => Source::Clip {
-                data: drums::hit(p.kit, s.pitch, s.strong, s.seed),
-                at: 0.0,
-                step: semitones(p.tune) as f64,
-            },
+            Kind::Drums => Source::Clip { data: drums::hit(p.kit, s.pitch, s.strong, s.seed), at: 0.0, step: semitones(p.tune) as f64 },
             Kind::Sample => sample.map_or(Source::Nothing, |data| Source::Clip {
                 data: data.clone(),
                 at: p.start as f64 * data.len() as f64,
                 step: semitones(note - p.root) as f64,
             }),
         };
-        let release = if p.kind == Kind::Drums {
-            8.0
-        } else {
-            p.release
-        };
+        let release = if p.kind == Kind::Drums { 8.0 } else { p.release };
         // Strings and singers don't all start in the same way when they are played softly.
-        let attack = p.attack
-            * if matches!(p.kind, Kind::Ensemble | Kind::Choir) {
-                1.6 - 0.8 * v
-            } else {
-                1.0
-            };
+        let attack = p.attack * if matches!(p.kind, Kind::Ensemble | Kind::Choir) { 1.6 - 0.8 * v } else { 1.0 };
         Self {
             patch: patch.clone(),
             pitch: s.pitch,
@@ -124,10 +102,7 @@ impl Voice {
             released: false,
             amp: Adsr::new(attack, p.decay, p.sustain, release),
             shape: Adsr::new(p.filter_attack, p.filter_decay, 0.0, 0.05),
-            slide: s
-                .from
-                .filter(|_| p.glide > 0.0)
-                .map_or(0.0, |f| f as f32 - s.pitch as f32),
+            slide: s.from.filter(|_| p.glide > 0.0).map_or(0.0, |f| f as f32 - s.pitch as f32),
             source,
             filters: Default::default(),
             round: Default::default(),
@@ -237,12 +212,7 @@ impl Voice {
                     let (a, b, c, d) = (get(i.saturating_sub(1)), get(i), get(i + 1), get(i + 2));
                     for s in 0..2 {
                         let (x, y) = (0.5 * (c[s] - a[s]), 0.5 * (d[s] - b[s]));
-                        o[s] = ((2.0 * (b[s] - c[s]) + x + y) * k
-                            + (-3.0 * b[s] + 3.0 * c[s] - 2.0 * x - y))
-                            * k
-                            * k
-                            + x * k
-                            + b[s];
+                        o[s] = ((2.0 * (b[s] - c[s]) + x + y) * k + (-3.0 * b[s] + 3.0 * c[s] - 2.0 * x - y)) * k * k + x * k + b[s];
                     }
                     *at += step;
                 }
@@ -265,11 +235,7 @@ impl Voice {
             env = self.shape.next();
         }
         let base = moved.cutoff.unwrap_or(p.cutoff);
-        let open = p.filter == Filter::Off
-            || (p.filter != Filter::High
-                && base >= 19_999.0
-                && p.filter_env >= 0.0
-                && p.wobble == 0.0);
+        let open = p.filter == Filter::Off || (p.filter != Filter::High && base >= 19_999.0 && p.filter_env >= 0.0 && p.wobble == 0.0);
         if !open {
             self.wobble = (self.wobble + dt * p.wobble_rate).fract();
             let up = p.filter_env * env
@@ -351,51 +317,17 @@ struct Body {
 
 /// The resonances of a throat for ah, eh, ee, oh and oo: hertz, strength in decibels, width in hertz.
 const VOWELS: [[(f32, f32, f32); 5]; 5] = [
-    [
-        (730.0, 0.0, 90.0),
-        (1090.0, -5.0, 110.0),
-        (2650.0, -22.0, 170.0),
-        (3300.0, -24.0, 200.0),
-        (4600.0, -36.0, 300.0),
-    ],
-    [
-        (500.0, 0.0, 80.0),
-        (1850.0, -13.0, 120.0),
-        (2550.0, -18.0, 170.0),
-        (3400.0, -24.0, 200.0),
-        (4600.0, -36.0, 300.0),
-    ],
-    [
-        (290.0, 0.0, 60.0),
-        (2250.0, -17.0, 120.0),
-        (3000.0, -20.0, 170.0),
-        (3600.0, -24.0, 200.0),
-        (4700.0, -38.0, 300.0),
-    ],
-    [
-        (480.0, 0.0, 80.0),
-        (820.0, -7.0, 100.0),
-        (2600.0, -28.0, 170.0),
-        (3200.0, -30.0, 200.0),
-        (4500.0, -44.0, 300.0),
-    ],
-    [
-        (320.0, 0.0, 60.0),
-        (720.0, -14.0, 90.0),
-        (2500.0, -34.0, 170.0),
-        (3200.0, -36.0, 200.0),
-        (4500.0, -48.0, 300.0),
-    ],
+    [(730.0, 0.0, 90.0), (1090.0, -5.0, 110.0), (2650.0, -22.0, 170.0), (3300.0, -24.0, 200.0), (4600.0, -36.0, 300.0)],
+    [(500.0, 0.0, 80.0), (1850.0, -13.0, 120.0), (2550.0, -18.0, 170.0), (3400.0, -24.0, 200.0), (4600.0, -36.0, 300.0)],
+    [(290.0, 0.0, 60.0), (2250.0, -17.0, 120.0), (3000.0, -20.0, 170.0), (3600.0, -24.0, 200.0), (4700.0, -38.0, 300.0)],
+    [(480.0, 0.0, 80.0), (820.0, -7.0, 100.0), (2600.0, -28.0, 170.0), (3200.0, -30.0, 200.0), (4500.0, -44.0, 300.0)],
+    [(320.0, 0.0, 60.0), (720.0, -14.0, 90.0), (2500.0, -34.0, 170.0), (3200.0, -36.0, 200.0), (4500.0, -48.0, 300.0)],
 ];
 
 impl Group {
     fn new(p: &Patch, note: f32, strong: f32, r: &mut Random) -> Self {
         let group = p.kind != Kind::Synth;
-        let count = if group && p.voices < 1.5 {
-            5
-        } else {
-            (p.voices.round() as usize).clamp(1, MOST)
-        };
+        let count = if group && p.voices < 1.5 { 5 } else { (p.voices.round() as usize).clamp(1, MOST) };
         let mut g = Self {
             count,
             phase: [0.0; MOST],
@@ -416,18 +348,8 @@ impl Group {
         };
         for i in 0..count {
             // From -1 to 1, with neighbours in pitch on opposite sides.
-            let k = if count == 1 {
-                0.0
-            } else {
-                i as f32 / (count - 1) as f32 * 2.0 - 1.0
-            };
-            let side = if count == 1 {
-                0.0
-            } else if i % 2 == 0 {
-                k.abs().max(0.25)
-            } else {
-                -k.abs().max(0.25)
-            };
+            let k = if count == 1 { 0.0 } else { i as f32 / (count - 1) as f32 * 2.0 - 1.0 };
+            let side = if count == 1 { 0.0 } else if i % 2 == 0 { k.abs().max(0.25) } else { -k.abs().max(0.25) };
             g.apart[i] = p.detune / 100.0 * if group { r.both() } else { k };
             g.place[i] = sides(side * p.spread);
             // A single wave always starts in the same way, so that basses hit evenly.
@@ -435,37 +357,14 @@ impl Group {
             g.second[i] = if count == 1 && !group { 0.0 } else { r.next() };
             g.beat[i] = r.next();
             g.beat_rate[i] = p.vibrato_rate * r.range(0.88, 1.13);
-            g.late[i] = if group && i > 0 {
-                r.next() * 0.045
-            } else {
-                0.0
-            };
+            g.late[i] = if group && i > 0 { r.next() * 0.045 } else { 0.0 };
         }
         if group {
-            let mut b = Body {
-                bells: Default::default(),
-                vowel: Default::default(),
-                tilt: Default::default(),
-                tilt_by: 1.0,
-            };
+            let mut b = Body { bells: Default::default(), vowel: Default::default(), tilt: Default::default(), tilt_by: 1.0 };
             if p.kind == Kind::Ensemble {
                 // Violins have a small body, violas and cellos larger ones, double basses the largest.
-                let size = if note < 43.0 {
-                    0.42
-                } else if note < 55.0 {
-                    0.62
-                } else if note < 62.0 {
-                    0.85
-                } else {
-                    1.0
-                };
-                let tones = [
-                    (285.0, 3.5, 2.2),
-                    (470.0, 4.0, 2.6),
-                    (1150.0, -3.0, 1.1),
-                    (2700.0, 4.5, 0.9),
-                    (6500.0, -5.0, 0.7),
-                ];
+                let size = if note < 43.0 { 0.42 } else if note < 55.0 { 0.62 } else if note < 62.0 { 0.85 } else { 1.0 };
+                let tones = [(285.0, 3.5, 2.2), (470.0, 4.0, 2.6), (1150.0, -3.0, 1.1), (2700.0, 4.5, 0.9), (6500.0, -5.0, 0.7)];
                 for side in &mut b.bells {
                     for (f, (hz, db, q)) in side.iter_mut().zip(tones) {
                         let own = if hz < 2000.0 { size } else { 1.0 };
@@ -489,16 +388,7 @@ impl Group {
         let w = waves();
         let group = p.kind != Kind::Synth;
         let (one, two) = (1.0 - 0.5 * p.second, p.second * 0.8);
-        let fm = if p.fm > 0.0 {
-            p.fm * (0.35 + 0.65 * self.strong)
-                * if p.fm_fade > 0.0 {
-                    (-3.0 * t / p.fm_fade).exp()
-                } else {
-                    1.0
-                }
-        } else {
-            0.0
-        };
+        let fm = if p.fm > 0.0 { p.fm * (0.35 + 0.65 * self.strong) * if p.fm_fade > 0.0 { (-3.0 * t / p.fm_fade).exp() } else { 1.0 } } else { 0.0 };
         let base = hertz(note) / RATE;
         for i in 0..self.count {
             let mut semis = self.apart[i];
@@ -573,8 +463,7 @@ impl Group {
                 let bow = Tuned::new(3200.0, 0.6);
                 for o in out.iter_mut() {
                     for s in 0..2 {
-                        let mut x = body.tilt[s].low(o[s], body.tilt_by)
-                            + self.air[s].band(self.r.both(), &bow) * 0.018;
+                        let mut x = body.tilt[s].low(o[s], body.tilt_by) + self.air[s].band(self.r.both(), &bow) * 0.018;
                         for f in &mut body.bells[s] {
                             x = f.run(x);
                         }
@@ -585,29 +474,18 @@ impl Group {
                 let v = p.vowel.clamp(0.0, 4.0);
                 let (i, k) = ((v as usize).min(3), v - (v as usize).min(3) as f32);
                 // Higher voices have smaller throats. The first resonance can't be below the note.
-                let size = if note < 55.0 {
-                    0.9
-                } else {
-                    1.0 + ((note - 55.0) * 0.008).min(0.18)
-                };
+                let size = if note < 55.0 { 0.9 } else { 1.0 + ((note - 55.0) * 0.008).min(0.18) };
                 let mut tones = [(Tuned::default(), 0.0); 5];
                 for (j, tone) in tones.iter_mut().enumerate() {
                     let (a, b) = (VOWELS[i][j], VOWELS[i + 1][j]);
                     let mix = |a: f32, b: f32| a + (b - a) * k;
                     let hz = (mix(a.0, b.0) * size).max(if j == 0 { hertz(note) } else { 0.0 });
-                    *tone = (
-                        Tuned::new(hz, hz / mix(a.2, b.2)),
-                        super::dsp::from_db(mix(a.1, b.1)),
-                    );
+                    *tone = (Tuned::new(hz, hz / mix(a.2, b.2)), super::dsp::from_db(mix(a.1, b.1)));
                 }
                 for o in out.iter_mut() {
                     for s in 0..2 {
                         let x = body.tilt[s].low(o[s], body.tilt_by) + self.r.both() * 0.016;
-                        o[s] = body.vowel[s]
-                            .iter_mut()
-                            .zip(&tones)
-                            .map(|(f, (t, loud))| f.band(x, t) * loud)
-                            .sum();
+                        o[s] = body.vowel[s].iter_mut().zip(&tones).map(|(f, (t, loud))| f.band(x, t) * loud).sum();
                     }
                 }
             }
@@ -641,23 +519,12 @@ impl Plucked {
             // The highest tones lose a little more in each round.
             let dull = (0.62 - 0.6 * p.bright).max(0.02) * (hz / 700.0).powf(-0.25).clamp(0.6, 1.3);
             let dull = (dull * 0.8).clamp(0.01, 0.75);
-            Line {
-                tape: Tape::new(1.0 / 18.0),
-                period: period - dull / (1.0 - dull) - 1.0,
-                keep: 10f32.powf(-3.0 * period / RATE / ring.max(0.02)),
-                dull,
-                last: 0.0,
-            }
+            Line { tape: Tape::new(1.0 / 18.0), period: period - dull / (1.0 - dull) - 1.0, keep: 10f32.powf(-3.0 * period / RATE / ring.max(0.02)), dull, last: 0.0 }
         };
         // A string moves in two directions, which fade differently and are never quite in tune.
-        let lines = [
-            line(1.0, ring),
-            line(1.0 + r.range(0.0003, 0.0011), ring * 0.62),
-        ];
+        let lines = [line(1.0, ring), line(1.0 + r.range(0.0003, 0.0011), ring * 0.62)];
         let count = (period as usize + 2).min(4000);
-        let sharp = Soft::tuned(
-            (400.0 + 15_000.0 * (p.hard * (0.08 + 0.92 * v.powf(1.5)) + 0.05)).min(18_000.0),
-        );
+        let sharp = Soft::tuned((400.0 + 15_000.0 * (p.hard * (0.08 + 0.92 * v.powf(1.5)) + 0.05)).min(18_000.0));
         let mut soft = [Soft::default(); 2];
         let raw: Vec<f32> = (0..count)
             .map(|_| {
@@ -673,27 +540,15 @@ impl Plucked {
         for i in (away..push.len()).rev() {
             push[i] -= push[i - away] * 0.92;
         }
-        let power = (push.iter().map(|x| x * x).sum::<f32>() / push.len() as f32)
-            .sqrt()
-            .max(1e-6);
+        let power = (push.iter().map(|x| x * x).sum::<f32>() / push.len() as f32).sqrt().max(1e-6);
         push.iter_mut().for_each(|x| *x *= 0.3 / power);
         let mut body: [[Biquad; 4]; 2] = Default::default();
         for side in &mut body {
-            for (f, (hz, db, q)) in side.iter_mut().zip([
-                (108.0, 4.0, 1.6),
-                (212.0, 3.5, 2.0),
-                (430.0, 2.0, 2.0),
-                (2600.0, 2.0, 0.8),
-            ]) {
+            for (f, (hz, db, q)) in side.iter_mut().zip([(108.0, 4.0, 1.6), (212.0, 3.5, 2.0), (430.0, 2.0, 2.0), (2600.0, 2.0, 0.8)]) {
                 f.bell(hz * r.range(0.96, 1.04), db, q);
             }
         }
-        Self {
-            lines,
-            push,
-            at: 0,
-            body,
-        }
+        Self { lines, push, at: 0, body }
     }
     fn play(&mut self, out: &mut [Pair], ratio: f32) {
         for o in out.iter_mut() {
@@ -726,98 +581,24 @@ struct Rings {
 /// Pitch, strength and length of each tone, against the lowest one.
 fn material(m: Material) -> &'static [(f32, f32, f32)] {
     match m {
-        Material::Bars => &[
-            (1.0, 1.0, 1.0),
-            (3.95, 0.42, 0.32),
-            (9.6, 0.2, 0.13),
-            (16.1, 0.08, 0.07),
-            (21.0, 0.05, 0.05),
-        ],
+        Material::Bars => &[(1.0, 1.0, 1.0), (3.95, 0.42, 0.32), (9.6, 0.2, 0.13), (16.1, 0.08, 0.07), (21.0, 0.05, 0.05)],
         Material::Metal => &[
-            (1.0, 0.7, 1.0),
-            (1.506, 0.45, 0.9),
-            (2.0, 0.6, 0.8),
-            (2.756, 0.9, 0.75),
-            (3.41, 0.4, 0.6),
-            (4.47, 0.5, 0.55),
-            (5.404, 0.7, 0.5),
-            (6.62, 0.35, 0.4),
-            (7.9, 0.4, 0.35),
-            (8.933, 0.45, 0.32),
-            (10.8, 0.28, 0.26),
-            (13.34, 0.25, 0.22),
-            (16.2, 0.16, 0.17),
-            (18.64, 0.14, 0.15),
-            (23.1, 0.09, 0.11),
+            (1.0, 0.7, 1.0), (1.506, 0.45, 0.9), (2.0, 0.6, 0.8), (2.756, 0.9, 0.75), (3.41, 0.4, 0.6), (4.47, 0.5, 0.55), (5.404, 0.7, 0.5),
+            (6.62, 0.35, 0.4), (7.9, 0.4, 0.35), (8.933, 0.45, 0.32), (10.8, 0.28, 0.26), (13.34, 0.25, 0.22), (16.2, 0.16, 0.17), (18.64, 0.14, 0.15), (23.1, 0.09, 0.11),
         ],
-        Material::Glass => &[
-            (1.0, 1.0, 1.0),
-            (2.32, 0.55, 0.65),
-            (4.25, 0.42, 0.42),
-            (6.63, 0.3, 0.28),
-            (9.38, 0.2, 0.2),
-            (12.6, 0.12, 0.13),
-            (16.3, 0.08, 0.09),
-        ],
+        Material::Glass => &[(1.0, 1.0, 1.0), (2.32, 0.55, 0.65), (4.25, 0.42, 0.42), (6.63, 0.3, 0.28), (9.38, 0.2, 0.2), (12.6, 0.12, 0.13), (16.3, 0.08, 0.09)],
         Material::Bell => &[
-            (0.5, 0.55, 1.6),
-            (1.0, 0.9, 1.0),
-            (1.183, 0.65, 0.75),
-            (1.506, 0.45, 0.55),
-            (2.0, 1.0, 0.6),
-            (2.514, 0.4, 0.35),
-            (2.662, 0.45, 0.33),
-            (3.011, 0.5, 0.3),
-            (4.166, 0.42, 0.22),
-            (5.433, 0.32, 0.16),
-            (6.796, 0.24, 0.12),
-            (8.215, 0.18, 0.09),
-            (10.9, 0.1, 0.06),
+            (0.5, 0.55, 1.6), (1.0, 0.9, 1.0), (1.183, 0.65, 0.75), (1.506, 0.45, 0.55), (2.0, 1.0, 0.6), (2.514, 0.4, 0.35), (2.662, 0.45, 0.33),
+            (3.011, 0.5, 0.3), (4.166, 0.42, 0.22), (5.433, 0.32, 0.16), (6.796, 0.24, 0.12), (8.215, 0.18, 0.09), (10.9, 0.1, 0.06),
         ],
-        Material::Bowl => &[
-            (1.0, 1.0, 1.0),
-            (2.71, 0.6, 0.75),
-            (5.15, 0.35, 0.5),
-            (8.15, 0.2, 0.3),
-            (11.6, 0.1, 0.18),
-        ],
-        Material::Tine => &[
-            (1.0, 1.0, 1.0),
-            (2.0, 0.28, 0.7),
-            (3.0, 0.1, 0.45),
-            (4.0, 0.04, 0.3),
-            (7.11, 0.22, 0.09),
-            (15.3, 0.1, 0.045),
-        ],
-        Material::Comb => &[
-            (1.0, 1.0, 1.0),
-            (2.0, 0.18, 0.7),
-            (3.0, 0.1, 0.5),
-            (5.96, 0.3, 0.28),
-            (6.27, 0.16, 0.22),
-            (17.2, 0.1, 0.06),
-        ],
+        Material::Bowl => &[(1.0, 1.0, 1.0), (2.71, 0.6, 0.75), (5.15, 0.35, 0.5), (8.15, 0.2, 0.3), (11.6, 0.1, 0.18)],
+        Material::Tine => &[(1.0, 1.0, 1.0), (2.0, 0.28, 0.7), (3.0, 0.1, 0.45), (4.0, 0.04, 0.3), (7.11, 0.22, 0.09), (15.3, 0.1, 0.045)],
+        Material::Comb => &[(1.0, 1.0, 1.0), (2.0, 0.18, 0.7), (3.0, 0.1, 0.5), (5.96, 0.3, 0.28), (6.27, 0.16, 0.22), (17.2, 0.1, 0.06)],
         Material::Skin => &[
-            (1.0, 1.0, 1.0),
-            (1.594, 0.7, 0.72),
-            (2.136, 0.5, 0.55),
-            (2.296, 0.42, 0.5),
-            (2.653, 0.36, 0.44),
-            (2.918, 0.3, 0.4),
-            (3.501, 0.24, 0.32),
-            (4.06, 0.2, 0.27),
-            (4.9, 0.14, 0.2),
-            (6.1, 0.1, 0.15),
+            (1.0, 1.0, 1.0), (1.594, 0.7, 0.72), (2.136, 0.5, 0.55), (2.296, 0.42, 0.5), (2.653, 0.36, 0.44), (2.918, 0.3, 0.4), (3.501, 0.24, 0.32),
+            (4.06, 0.2, 0.27), (4.9, 0.14, 0.2), (6.1, 0.1, 0.15),
         ],
-        Material::Stone => &[
-            (1.0, 1.0, 1.0),
-            (1.87, 0.7, 0.8),
-            (2.9, 0.6, 0.6),
-            (4.33, 0.5, 0.5),
-            (6.1, 0.4, 0.4),
-            (8.7, 0.3, 0.3),
-            (12.4, 0.2, 0.25),
-        ],
+        Material::Stone => &[(1.0, 1.0, 1.0), (1.87, 0.7, 0.8), (2.9, 0.6, 0.6), (4.33, 0.5, 0.5), (6.1, 0.4, 0.4), (8.7, 0.3, 0.3), (12.4, 0.2, 0.25)],
     }
 }
 
@@ -828,15 +609,10 @@ impl Rings {
         let mut bank = Bank::default();
         // Small things ring for a shorter time than large ones.
         let ring = p.ring * (261.0 / hz).powf(0.35).clamp(0.3, 2.5);
-        let twin = matches!(
-            p.material,
-            Material::Bell | Material::Bowl | Material::Glass
-        );
+        let twin = matches!(p.material, Material::Bell | Material::Bowl | Material::Glass);
         let mut power = 0.0;
         for &(k, strong, long) in material(p.material) {
-            let tilt = (-(k - 1.0).max(0.0)
-                * (0.42 - 0.4 * hard - 0.25 * (p.bright - 0.5)).max(0.0))
-            .exp();
+            let tilt = (-(k - 1.0).max(0.0) * (0.42 - 0.4 * hard - 0.25 * (p.bright - 0.5)).max(0.0)).exp();
             let a = strong * tilt * r.range(0.88, 1.12);
             let hz = hz * k * if k > 1.0 { r.range(0.998, 1.002) } else { 1.0 };
             let fade = ring * long * (0.6 + 0.8 * p.bright).powf((k - 1.0).clamp(0.0, 1.0));
@@ -857,20 +633,8 @@ impl Rings {
             Material::Bars => 0.5,
             _ => 0.35,
         };
-        let knock = knock(
-            r,
-            0.004 + 0.014 * (1.0 - hard),
-            350.0 + 6500.0 * hard * hard,
-            0.6,
-            click * (0.2 + hard),
-        );
-        Self {
-            bank,
-            knock,
-            at: 0,
-            bent: 0.0,
-            gain: 0.5 / power.sqrt().max(0.3),
-        }
+        let knock = knock(r, 0.004 + 0.014 * (1.0 - hard), 350.0 + 6500.0 * hard * hard, 0.6, click * (0.2 + hard));
+        Self { bank, knock, at: 0, bent: 0.0, gain: 0.5 / power.sqrt().max(0.3) }
     }
 
     fn piano(p: &Patch, note: f32, v: f32, r: &mut Random) -> Self {
@@ -880,8 +644,7 @@ impl Rings {
         let stiff = (3.2e-4 * ((note - 60.0) * 0.075).exp()).clamp(1.1e-4, 1.2e-2);
         let long = p.ring * 4.2 * 2f32.powf(-(note - 60.0) / 15.0).clamp(0.12, 3.2);
         // The hammer: soft when it is slow, hard when it is fast.
-        let edge =
-            (650.0 + 5200.0 * v.powf(1.7) * (0.35 + 1.3 * p.bright)) * (hz / 261.0).powf(0.32);
+        let edge = (650.0 + 5200.0 * v.powf(1.7) * (0.35 + 1.3 * p.bright)) * (hz / 261.0).powf(0.32);
         let mut power = 0.0;
         for n in 1..=52 {
             let k = n as f32;
@@ -901,28 +664,11 @@ impl Rings {
             bank.add(f * (1.0 + apart), a * 0.36, fade * 1.5, -pan * 0.6, 0.0);
         }
         // The knock of the hammer and the board behind the strings.
-        for (hz, a, fade) in [
-            (88.0, 0.22, 0.16),
-            (137.0, 0.2, 0.13),
-            (214.0, 0.14, 0.09),
-            (347.0, 0.08, 0.07),
-        ] {
-            bank.add(
-                hz * r.range(0.97, 1.03),
-                a * v * power.sqrt() * 0.9,
-                fade,
-                r.both() * 0.4,
-                0.0,
-            );
+        for (hz, a, fade) in [(88.0, 0.22, 0.16), (137.0, 0.2, 0.13), (214.0, 0.14, 0.09), (347.0, 0.08, 0.07)] {
+            bank.add(hz * r.range(0.97, 1.03), a * v * power.sqrt() * 0.9, fade, r.both() * 0.4, 0.0);
         }
         let knock = knock(r, 0.012, 700.0 + 2600.0 * v, 0.6, 0.16 * v * power.sqrt());
-        Self {
-            bank,
-            knock,
-            at: 0,
-            bent: 0.0,
-            gain: 0.55 / power.sqrt().max(0.05),
-        }
+        Self { bank, knock, at: 0, bent: 0.0, gain: 0.55 / power.sqrt().max(0.05) }
     }
 
     fn play(&mut self, out: &mut [Pair], semis: f32) {
@@ -947,11 +693,7 @@ fn knock(r: &mut Random, seconds: f32, hz: f32, q: f32, amp: f32) -> Vec<Pair> {
     (0..n)
         .map(|i| {
             let k = i as f32 / RATE;
-            let e = (k * 3000.0).min(1.0)
-                * (-k / seconds * 1.8).exp()
-                * amp
-                * 2.0
-                * (1.0 - i as f32 / n as f32);
+            let e = (k * 3000.0).min(1.0) * (-k / seconds * 1.8).exp() * amp * 2.0 * (1.0 - i as f32 / n as f32);
             let both = r.both();
             [0, 1].map(|s: usize| f[s].band(both * 0.7 + r.both() * 0.3, &t) * e)
         })
@@ -979,12 +721,7 @@ struct Grain {
 
 impl Grains {
     fn new(_: &Patch, hz: f32, r: &mut Random) -> Self {
-        Self {
-            hz,
-            list: vec![],
-            r: Random::new((r.next() * 1e9) as u32),
-            next: 0.0,
-        }
+        Self { hz, list: vec![], r: Random::new((r.next() * 1e9) as u32), next: 0.0 }
     }
     fn play(&mut self, out: &mut [Pair], p: &Patch, ratio: f32) {
         let noise = p.wave == Wave::Noise;
@@ -995,8 +732,7 @@ impl Grains {
             if self.next <= 0.0 {
                 self.next += -self.r.next().max(1e-4).ln();
                 if self.list.len() < 160 {
-                    let hz = (self.hz * ratio * 2f32.powf(self.r.both() * p.scatter))
-                        .clamp(30.0, 18_000.0);
+                    let hz = (self.hz * ratio * 2f32.powf(self.r.both() * p.scatter)).clamp(30.0, 18_000.0);
                     let long = p.grain / 1000.0 * self.r.range(0.4, 1.5);
                     let loud = self.r.next().powi(2) * 0.9 + 0.1;
                     self.list.push(Grain {
@@ -1036,13 +772,7 @@ mod tests {
     use super::*;
 
     fn play(p: &Patch, pitch: u8, strong: f32, seconds: f32) -> Vec<Pair> {
-        let start = Start {
-            pitch,
-            strong,
-            long: Some((seconds * 0.6 * RATE) as usize),
-            seed: 5,
-            from: None,
-        };
+        let start = Start { pitch, strong, long: Some((seconds * 0.6 * RATE) as usize), seed: 5, from: None };
         let mut v = Voice::new(&Arc::new(p.clone()), start, None);
         let mut out = vec![[0.0; 2]; (seconds * RATE) as usize];
         for b in out.chunks_mut(BLOCK) {
@@ -1057,19 +787,12 @@ mod tests {
     /// The pitch with the most strength near the one that is expected, in cents away from it.
     fn away(data: &[Pair], hz: f32) -> f32 {
         let n = 32_768;
-        let mono: Vec<f32> = data
-            .iter()
-            .skip(2400)
-            .take(n)
-            .map(|d| d[0] + d[1])
-            .collect();
+        let mono: Vec<f32> = data.iter().skip(2400).take(n).map(|d| d[0] + d[1]).collect();
         let mut mono = mono;
         mono.resize(n, 0.0);
         let s = spectrum(&mono);
         let bin = |hz: f32| (hz / RATE * n as f32) as usize;
-        let i = (bin(hz * 0.94)..=bin(hz * 1.06))
-            .max_by(|a, b| s[*a].total_cmp(&s[*b]))
-            .unwrap();
+        let i = (bin(hz * 0.94)..=bin(hz * 1.06)).max_by(|a, b| s[*a].total_cmp(&s[*b])).unwrap();
         let (a, b, c) = (s[i - 1].ln(), s[i].ln(), s[i + 1].ln());
         let top = i as f32 + 0.5 * (a - c) / (a - 2.0 * b + c);
         1200.0 * (top * RATE / n as f32 / hz).log2()
@@ -1093,16 +816,7 @@ mod tests {
             (p.vibrato, p.drift, p.bend, p.detune) = (0.0, 0.0, 0.0, 0.0);
             p
         };
-        for name in [
-            "piano",
-            "nylon-guitar",
-            "steel-guitar",
-            "marimba",
-            "electric-piano",
-            "strings",
-            "harp",
-            "simple",
-        ] {
+        for name in ["piano", "nylon-guitar", "steel-guitar", "marimba", "electric-piano", "strings", "harp", "simple"] {
             let p = steady(presets::find(name).unwrap());
             for pitch in [45u8, 57, 69, 81] {
                 let c = away(&play(&p, pitch, 0.8, 2.0), hertz(pitch as f32 + p.tune));
@@ -1117,21 +831,13 @@ mod tests {
             let p = presets::find(name).unwrap();
             let measure = |strong| {
                 let d = play(&p, 60, strong, 1.0);
-                let mono: Vec<f32> = d
-                    .iter()
-                    .skip(960)
-                    .take(16_384)
-                    .map(|d| d[0] + d[1])
-                    .collect();
+                let mono: Vec<f32> = d.iter().skip(960).take(16_384).map(|d| d[0] + d[1]).collect();
                 let s = spectrum(&mono);
                 let power = |a: usize, b: usize| s[a..b].iter().map(|v| v * v).sum::<f32>();
                 (power(8, 6000), power(700, 6000) / power(8, 700))
             };
             let (soft, hard) = (measure(0.3), measure(1.0));
-            assert!(
-                hard.0 > soft.0 * 3.0 && hard.1 > soft.1 * 1.3,
-                "{name}: {soft:?} {hard:?}"
-            );
+            assert!(hard.0 > soft.0 * 3.0 && hard.1 > soft.1 * 1.3, "{name}: {soft:?} {hard:?}");
         }
     }
 }

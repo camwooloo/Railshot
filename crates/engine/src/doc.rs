@@ -1,15 +1,12 @@
 //! The open scene, with undo and everything the editor and AI tools may do to it.
 
+use crate::starters::Starter;
 use crate::assets::{Library, Reading, Style, plain_name};
 use crate::look;
 use crate::mesh::DRAWN;
 use crate::render::{DrawItem, LightItem};
 use crate::rig::{Face, Figure};
-use crate::scene::{
-    Environment, LightKind, Material, Object, PlayerSettings, Scene, Shape, check_object,
-    default_room,
-};
-use crate::starters::Starter;
+use crate::scene::{Environment, LightKind, Material, Object, PlayerSettings, Scene, Shape, check_object, default_room};
 use glam::{Quat, Vec2, Vec3};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -109,10 +106,7 @@ impl Doc {
     }
 
     fn scene_path(&self, name: &str) -> Result<PathBuf, String> {
-        Ok(self
-            .root
-            .join("scenes")
-            .join(format!("{}.json", plain_name(name)?)))
+        Ok(self.root.join("scenes").join(format!("{}.json", plain_name(name)?)))
     }
     fn models(&self) -> PathBuf {
         self.root.join("models")
@@ -127,10 +121,7 @@ impl Doc {
         (self.undo, self.redo, self.before, self.selected) = (vec![], vec![], None, None);
         self.revision += 1;
         if crate::arms::is_old(&self.scene, &self.library) {
-            self.carry_again()
-                .err()
-                .into_iter()
-                .for_each(|e| eprintln!("{e}"));
+            self.carry_again().err().into_iter().for_each(|e| eprintln!("{e}"));
         }
         Ok(warnings)
     }
@@ -143,19 +134,8 @@ impl Doc {
             return Ok(());
         }
         let folder = self.models();
-        let changed: Vec<String> = self
-            .library
-            .skins
-            .iter()
-            .filter(|(n, s)| self.skins.get(n).is_some_and(|new| new != *s))
-            .map(|s| s.0.clone())
-            .collect();
-        let charms = old.1 != now.1
-            && self
-                .library
-                .models
-                .iter()
-                .any(|m| m.0.starts_with(&crate::arms::charm::model_name("")));
+        let changed: Vec<String> = self.library.skins.iter().filter(|(n, s)| self.skins.get(n).is_some_and(|new| new != *s)).map(|s| s.0.clone()).collect();
+        let charms = old.1 != now.1 && self.library.models.iter().any(|m| m.0.starts_with(&crate::arms::charm::model_name("")));
         if changed.is_empty() && !charms {
             return Ok(());
         }
@@ -163,11 +143,7 @@ impl Doc {
         for name in &changed {
             let new = self.skins.find(name)?;
             // Only what it does is different, and not how it looks.
-            if let Some(s) = library
-                .skins
-                .iter_mut()
-                .find(|s| s.0 == *name && s.1.same_look(&new))
-            {
+            if let Some(s) = library.skins.iter_mut().find(|s| s.0 == *name && s.1.same_look(&new)) {
                 s.1 = new;
                 continue;
             }
@@ -214,35 +190,20 @@ impl Doc {
     }
 
     fn make_blocks<'a>(&mut self, names: impl Iterator<Item = &'a str> + Clone) {
-        if names
-            .clone()
-            .any(|n| n.starts_with(crate::kit::PREFIX) && self.library.find(n).is_none())
-        {
+        if names.clone().any(|n| n.starts_with(crate::kit::PREFIX) && self.library.find(n).is_none()) {
             self.assets_revision += Rc::make_mut(&mut self.library).make_blocks(names) as u64;
         }
     }
 
     /// Put a starter game in the place of the open scene. It is not saved yet.
-    pub fn start_game(
-        &mut self,
-        game: &str,
-        style: Option<&str>,
-        title: Option<&str>,
-        file: Option<&str>,
-    ) -> Result<&'static Starter, String> {
+    pub fn start_game(&mut self, game: &str, style: Option<&str>, title: Option<&str>, file: Option<&str>) -> Result<&'static Starter, String> {
         let starter = crate::starters::find(game).ok_or_else(|| {
             let all: Vec<_> = crate::starters::ALL.iter().map(|s| s.name).collect();
-            format!(
-                "there is no starter game '{game}'. There are: {}",
-                all.join(", ")
-            )
+            format!("there is no starter game '{game}'. There are: {}", all.join(", "))
         })?;
         let file = file.map_or(Ok(starter.name), crate::assets::plain_name)?;
         let ops = starter.ops(style);
-        let ops = ops
-            .iter()
-            .map(|op| self.resolve(op))
-            .collect::<Result<Vec<_>, _>>()?;
+        let ops = ops.iter().map(|op| self.resolve(op)).collect::<Result<Vec<_>, _>>()?;
         self.load_for(&ops)?;
         let mut scene = starter.scene(&ops, &self.library)?;
         if let Some(t) = title {
@@ -261,11 +222,8 @@ impl Doc {
 
     fn begin(&mut self, scene: Scene, name: &str) {
         let taken = self.scenes();
-        let free = std::iter::once(name.to_string())
-            .chain((2..).map(|i| format!("{name}-{i}")))
-            .find(|n| !taken.contains(n));
-        (self.scene, self.saved, self.file) =
-            (scene, Scene::default(), free.unwrap_or_else(|| name.into()));
+        let free = std::iter::once(name.to_string()).chain((2..).map(|i| format!("{name}-{i}"))).find(|n| !taken.contains(n));
+        (self.scene, self.saved, self.file) = (scene, Scene::default(), free.unwrap_or_else(|| name.into()));
         (self.undo, self.redo, self.before, self.selected) = (vec![], vec![], None, None);
         self.on_disk = None;
         self.revision += 1;
@@ -279,9 +237,7 @@ impl Doc {
         let now = std::fs::read(&path).ok();
         if name == self.file && now.is_some() && now != self.on_disk {
             self.on_disk = now;
-            return Err(format!(
-                "somebody else has changed scenes/{name}.json since it was opened here. Save under another name to keep both, or save again to replace it"
-            ));
+            return Err(format!("somebody else has changed scenes/{name}.json since it was opened here. Save under another name to keep both, or save again to replace it"));
         }
         self.scene.save(&path)?;
         self.on_disk = std::fs::read(&path).ok();
@@ -324,11 +280,7 @@ impl Doc {
         let mut names = self.names("models", &["json", "stl"]);
         names.extend(self.folders("models", "model.bin"));
         names.extend(self.folders("models", crate::drawing::FILE));
-        names.extend(
-            self.names("characters", &["json"])
-                .iter()
-                .map(|n| format!("{}{n}", crate::character::PREFIX)),
-        );
+        names.extend(self.names("characters", &["json"]).iter().map(|n| format!("{}{n}", crate::character::PREFIX)));
         names.sort();
         names
     }
@@ -343,30 +295,15 @@ impl Doc {
     /// The effects of the open scene as they look at this time, while nobody plays.
     pub fn scene_effects(&self, time: f64) -> Vec<crate::vfx::draw::Item> {
         let (revision, any) = self.has_effects.get();
-        let any = if revision == self.revision {
-            any
-        } else {
-            self.scene.objects.iter().any(|o| o.effect.is_some())
-        };
+        let any = if revision == self.revision { any } else { self.scene.objects.iter().any(|o| o.effect.is_some()) };
         self.has_effects.set((self.revision, any));
-        if any {
-            crate::vfx::show::of_scene(&self.scene, &self.effects, time)
-        } else {
-            vec![]
-        }
+        if any { crate::vfx::show::of_scene(&self.scene, &self.effects, time) } else { vec![] }
     }
     /// Whether a game of this scene will show effects.
     pub fn plays_effects(&self) -> bool {
         let s = &self.scene;
-        let scripts = s
-            .scripts
-            .iter()
-            .chain(s.objects.iter().filter_map(|o| o.script.as_ref()))
-            .collect::<std::collections::BTreeSet<_>>();
-        s.objects.iter().any(|o| o.effect.is_some())
-            || scripts.into_iter().any(|n| {
-                crate::script::source(&self.scripts(), n).is_ok_and(|t| t.contains("effect"))
-            })
+        let scripts = s.scripts.iter().chain(s.objects.iter().filter_map(|o| o.script.as_ref())).collect::<std::collections::BTreeSet<_>>();
+        s.objects.iter().any(|o| o.effect.is_some()) || scripts.into_iter().any(|n| crate::script::source(&self.scripts(), n).is_ok_and(|t| t.contains("effect")))
     }
     /// The folder with the project's scripts.
     pub fn scripts(&self) -> PathBuf {
@@ -390,74 +327,41 @@ impl Doc {
     /// One of the project's own takes the place of a ready-made one with the same name.
     pub fn graphics_styles(&self) -> Vec<(String, String)> {
         let own = self.names("styles", &["json"]);
-        let mut all: Vec<_> = look::built_in()
-            .into_iter()
-            .filter(|s| !own.iter().any(|o| o == s.name))
-            .map(|s| (s.name.into(), s.about.into()))
-            .collect();
+        let mut all: Vec<_> = look::built_in().into_iter().filter(|s| !own.iter().any(|o| o == s.name)).map(|s| (s.name.into(), s.about.into())).collect();
         all.extend(own.into_iter().map(|n| {
-            let about = self
-                .style_file(&n)
-                .map_or_else(|e| format!("can't be used: {e}"), |s| s.about);
+            let about = self.style_file(&n).map_or_else(|e| format!("can't be used: {e}"), |s| s.about);
             (n, about)
         }));
         all
     }
     fn style_file(&self, name: &str) -> Result<look::Saved, String> {
-        let text = std::fs::read_to_string(
-            self.root
-                .join("styles")
-                .join(format!("{}.json", plain_name(name)?)),
-        )
-        .map_err(|e| e.to_string())?;
-        let saved: look::Saved =
-            serde_json::from_str(&text).map_err(|e| format!("styles/{name}.json: {e}"))?;
+        let text = std::fs::read_to_string(self.root.join("styles").join(format!("{}.json", plain_name(name)?))).map_err(|e| e.to_string())?;
+        let saved: look::Saved = serde_json::from_str(&text).map_err(|e| format!("styles/{name}.json: {e}"))?;
         saved.environment.check()?;
         Ok(saved)
     }
     pub fn graphics_style(&self, name: &str) -> Result<Environment, String> {
-        if self
-            .root
-            .join("styles")
-            .join(format!("{}.json", plain_name(name)?))
-            .is_file()
-        {
+        if self.root.join("styles").join(format!("{}.json", plain_name(name)?)).is_file() {
             return Ok(self.style_file(name)?.environment);
         }
-        look::built_in()
-            .into_iter()
-            .find(|s| s.name == name)
-            .map(|s| s.environment)
-            .ok_or_else(|| {
-                let names: Vec<String> = self.graphics_styles().into_iter().map(|s| s.0).collect();
-                format!(
-                    "there is no graphics style called '{name}'. There are: {}",
-                    names.join(", ")
-                )
-            })
+        look::built_in().into_iter().find(|s| s.name == name).map(|s| s.environment).ok_or_else(|| {
+            let names: Vec<String> = self.graphics_styles().into_iter().map(|s| s.0).collect();
+            format!("there is no graphics style called '{name}'. There are: {}", names.join(", "))
+        })
     }
     /// Keep the look of the open scene as a style for others.
     pub fn save_graphics_style(&self, name: &str, about: &str) -> Result<(), String> {
         let folder = self.root.join("styles");
         let file = folder.join(format!("{}.json", plain_name(name)?));
-        let saved = look::Saved {
-            about: about.into(),
-            environment: self.scene.environment.clone(),
-        };
+        let saved = look::Saved { about: about.into(), environment: self.scene.environment.clone() };
         std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
-        std::fs::write(
-            file,
-            serde_json::to_string_pretty(&saved).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())
+        std::fs::write(file, serde_json::to_string_pretty(&saved).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
     }
     /// Write out what a change means here: a style's name becomes its settings.
     pub fn resolve(&self, op: &Value) -> Result<Value, String> {
         let mut op = op.clone();
         if let Some(name) = op["style"].as_str() {
-            let Value::Object(mut all) = json!(self.graphics_style(name)?) else {
-                return Err("internal error".into());
-            };
+            let Value::Object(mut all) = json!(self.graphics_style(name)?) else { return Err("internal error".into()) };
             if let Some(own) = op["environment"].as_object() {
                 merge(&mut all, own);
             }
@@ -472,10 +376,7 @@ impl Doc {
             .flatten()
             .flatten()
             .map(|f| f.path())
-            .filter(|p| {
-                p.extension()
-                    .is_some_and(|e| endings.iter().any(|x| e == *x))
-            })
+            .filter(|p| p.extension().is_some_and(|e| endings.iter().any(|x| e == *x)))
             .filter_map(|p| Some(p.file_stem()?.to_str()?.to_string()))
             .collect();
         names.sort();
@@ -484,15 +385,9 @@ impl Doc {
 
     /// Folders inside `folder` that hold this file.
     fn folders(&self, folder: &str, file: &str) -> Vec<String> {
-        let all = std::fs::read_dir(self.root.join(folder))
-            .into_iter()
-            .flatten()
-            .flatten();
-        let mut names: Vec<String> = all
-            .filter(|f| f.path().join(file).is_file())
-            .filter_map(|f| Some(f.file_name().to_str()?.to_string()))
-            .filter(|n| plain_name(n).is_ok())
-            .collect();
+        let all = std::fs::read_dir(self.root.join(folder)).into_iter().flatten().flatten();
+        let mut names: Vec<String> =
+            all.filter(|f| f.path().join(file).is_file()).filter_map(|f| Some(f.file_name().to_str()?.to_string())).filter(|n| plain_name(n).is_ok()).collect();
         names.sort();
         names
     }
@@ -510,30 +405,19 @@ impl Doc {
                 Err(e) => problem = Err(e),
             }
         }
-        self.make_blocks(
-            scene
-                .objects
-                .iter()
-                .filter(|o| o.shape == Shape::Model)
-                .filter_map(|o| o.model.as_deref()),
-        );
+        self.make_blocks(scene.objects.iter().filter(|o| o.shape == Shape::Model).filter_map(|o| o.model.as_deref()));
         for o in scene.objects.iter().filter(|o| o.shape == Shape::Model) {
             let result = match &o.model {
                 Some(name) => Rc::make_mut(&mut self.library).need(&folder, name),
-                None => Err(format!(
-                    "'{}' has the shape 'model', so it needs a model name",
-                    o.name
-                )),
+                None => Err(format!("'{}' has the shape 'model', so it needs a model name", o.name)),
             };
             match result {
                 Ok(true) => self.assets_revision += 1,
                 Ok(false) => {}
                 Err(e) => problem = Err(e),
             }
-            if let (Some(name), Some(r)) = (
-                o.animation.as_deref().filter(|a| *a != "none"),
-                self.library.rig(o),
-            ) && r.find(name).is_none()
+            if let (Some(name), Some(r)) = (o.animation.as_deref().filter(|a| *a != "none"), self.library.rig(o))
+                && r.find(name).is_none()
             {
                 problem = Err(crate::rig::no_such(r, name));
             }
@@ -541,12 +425,7 @@ impl Doc {
         problem
     }
 
-    pub fn import_model(
-        &mut self,
-        name: &str,
-        source: &Path,
-        how: Reading,
-    ) -> Result<Value, String> {
+    pub fn import_model(&mut self, name: &str, source: &Path, how: Reading) -> Result<Value, String> {
         let folder = self.models();
         let notes = Rc::make_mut(&mut self.library).import(&folder, name, source, how)?;
         self.assets_revision += 1;
@@ -559,26 +438,12 @@ impl Doc {
     }
 
     /// Give a model the animations of other files. A folder stands for all files in it.
-    pub fn import_animations(
-        &mut self,
-        model: &str,
-        source: &Path,
-        call: Option<&str>,
-    ) -> Result<Value, String> {
+    pub fn import_animations(&mut self, model: &str, source: &Path, call: Option<&str>) -> Result<Value, String> {
         self.library_has(model)?;
         let mut files = vec![source.to_path_buf()];
         if source.is_dir() {
-            let ending = |f: &PathBuf| {
-                f.extension()
-                    .and_then(|e| e.to_str())
-                    .is_some_and(|e| ["fbx", "glb", "gltf"].contains(&e.to_lowercase().as_str()))
-            };
-            files = std::fs::read_dir(source)
-                .map_err(|e| e.to_string())?
-                .flatten()
-                .map(|f| f.path())
-                .filter(ending)
-                .collect();
+            let ending = |f: &PathBuf| f.extension().and_then(|e| e.to_str()).is_some_and(|e| ["fbx", "glb", "gltf"].contains(&e.to_lowercase().as_str()));
+            files = std::fs::read_dir(source).map_err(|e| e.to_string())?.flatten().map(|f| f.path()).filter(ending).collect();
             files.sort();
             if files.is_empty() {
                 return Err("there is no FBX or GLB file in this folder".into());
@@ -591,10 +456,7 @@ impl Doc {
             match Rc::make_mut(&mut self.library).import_motion(&folder, model, f, call) {
                 Ok(names) => added.extend(names),
                 Err(e) if files.len() == 1 => return Err(e),
-                Err(e) => problems.push(format!(
-                    "{}: {e}",
-                    f.file_name().unwrap_or_default().to_string_lossy()
-                )),
+                Err(e) => problems.push(format!("{}: {e}", f.file_name().unwrap_or_default().to_string_lossy())),
             }
         }
         self.assets_revision += 1;
@@ -613,11 +475,7 @@ impl Doc {
     }
 
     /// Write down exactly these settings for a character. Its model is made and shown by itself.
-    pub fn keep_character(
-        &mut self,
-        full: &str,
-        c: &crate::character::Character,
-    ) -> Result<(), String> {
+    pub fn keep_character(&mut self, full: &str, c: &crate::character::Character) -> Result<(), String> {
         c.check()?;
         let path = crate::character::file(&self.models(), full)?;
         let text = serde_json::to_string_pretty(c).map_err(|e| e.to_string())?;
@@ -631,12 +489,7 @@ impl Doc {
             Some(i) => {
                 let old = std::mem::replace(&mut library.models[i].1, model).size;
                 // Those that stand in the scene grow with it, from their feet.
-                for o in self
-                    .scene
-                    .objects
-                    .iter_mut()
-                    .filter(|o| o.model.as_deref() == Some(full))
-                {
+                for o in self.scene.objects.iter_mut().filter(|o| o.model.as_deref() == Some(full)) {
                     let size = Vec3::from(o.size) / old * new;
                     o.position[1] += (size.y - o.size[1]) * 0.5;
                     o.size = size.to_array();
@@ -650,35 +503,20 @@ impl Doc {
     /// Give a character another name, also where it stands in the open scene. Returns its new full name.
     pub fn rename_character(&mut self, full: &str, name: &str) -> Result<String, String> {
         let new = format!("{}{}", crate::character::PREFIX, plain_name(name)?);
-        let (from, to) = (
-            crate::character::file(&self.models(), full)?,
-            crate::character::file(&self.models(), &new)?,
-        );
+        let (from, to) = (crate::character::file(&self.models(), full)?, crate::character::file(&self.models(), &new)?);
         if to.exists() {
             return Err(format!("There is already somebody called {name}"));
         }
         let quoted = format!("\"{full}\"");
-        if let Some(s) = self.scenes().into_iter().find(|s| {
-            *s != self.file
-                && std::fs::read_to_string(self.root.join("scenes").join(format!("{s}.json")))
-                    .is_ok_and(|t| t.contains(&quoted))
-        }) {
+        if let Some(s) = self.scenes().into_iter().find(|s| *s != self.file && std::fs::read_to_string(self.root.join("scenes").join(format!("{s}.json"))).is_ok_and(|t| t.contains(&quoted))) {
             return Err(format!("The scene {s} uses this name, so it can't change"));
         }
         std::fs::rename(from, to).map_err(|e| format!("the name could not be changed: {e}"))?;
-        if let Some(m) = Rc::make_mut(&mut self.library)
-            .models
-            .iter_mut()
-            .find(|m| m.0 == full)
-        {
+        if let Some(m) = Rc::make_mut(&mut self.library).models.iter_mut().find(|m| m.0 == full) {
             m.0 = new.clone();
         }
         let _ = self.edit(|s, _| {
-            for o in s
-                .objects
-                .iter_mut()
-                .filter(|o| o.model.as_deref() == Some(full))
-            {
+            for o in s.objects.iter_mut().filter(|o| o.model.as_deref() == Some(full)) {
                 o.model = Some(new.clone());
             }
             Ok(())
@@ -690,22 +528,14 @@ impl Doc {
 
     /// Make a character, or change the settings given and keep the others. A setting of null goes back to its default.
     /// `start_from` is another character to begin with.
-    pub fn make_character(
-        &mut self,
-        name: &str,
-        settings: &Value,
-        start_from: Option<&str>,
-    ) -> Result<Value, String> {
+    pub fn make_character(&mut self, name: &str, settings: &Value, start_from: Option<&str>) -> Result<Value, String> {
         use crate::character::{Character, PREFIX, file, text};
         let full = |name: &str| format!("{PREFIX}{}", name.strip_prefix(PREFIX).unwrap_or(name));
         let (from, full) = (full(start_from.unwrap_or(name)), full(name));
         let path = file(&self.models(), &full)?;
         let mut all = match text(&self.models(), &from) {
-            Ok(text) => serde_json::from_str::<Map<String, Value>>(&text)
-                .map_err(|e| format!("{}: {e}", path.display()))?,
-            Err(_) if start_from.is_some() => {
-                return Err(format!("there is no character {from} to start from"));
-            }
+            Ok(text) => serde_json::from_str::<Map<String, Value>>(&text).map_err(|e| format!("{}: {e}", path.display()))?,
+            Err(_) if start_from.is_some() => return Err(format!("there is no character {from} to start from")),
             Err(_) => Map::new(),
         };
         match settings {
@@ -716,9 +546,7 @@ impl Doc {
         let text = serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?;
         let character = Character::read(&text)?;
         let model = character.make()?;
-        std::fs::create_dir_all(path.parent().unwrap_or(&path))
-            .and_then(|_| std::fs::write(&path, text))
-            .map_err(|e| format!("the character could not be saved: {e}"))?;
+        std::fs::create_dir_all(path.parent().unwrap_or(&path)).and_then(|_| std::fs::write(&path, text)).map_err(|e| format!("the character could not be saved: {e}"))?;
         self.show_character(&full, model);
         let mut about = self.model_info(&full, false);
         about["settings"] = json!(character);
@@ -734,33 +562,19 @@ impl Doc {
     }
 
     /// Make a material from a folder with pictures. `settings` are fields of its `material.json`.
-    pub fn import_material(
-        &mut self,
-        name: &str,
-        source: &Path,
-        settings: &Value,
-        normals_down: bool,
-    ) -> Result<Value, String> {
+    pub fn import_material(&mut self, name: &str, source: &Path, settings: &Value, normals_down: bool) -> Result<Value, String> {
         let own = settings.as_object().cloned().unwrap_or_default();
         let mut checked = Ok(());
         let folder = self.root.join("materials");
         let mut library = (*self.library).clone();
-        library.import_surface(
-            &folder,
-            name,
-            source,
-            |s| {
-                let Value::Object(mut all) = json!(s.info) else {
-                    return;
-                };
-                merge(&mut all, &own);
-                match serde_json::from_value(Value::Object(all)) {
-                    Ok(info) => s.info = info,
-                    Err(e) => checked = Err(format!("material setting: {e}")),
-                }
-            },
-            normals_down,
-        )?;
+        library.import_surface(&folder, name, source, |s| {
+            let Value::Object(mut all) = json!(s.info) else { return };
+            merge(&mut all, &own);
+            match serde_json::from_value(Value::Object(all)) {
+                Ok(info) => s.info = info,
+                Err(e) => checked = Err(format!("material setting: {e}")),
+            }
+        }, normals_down)?;
         checked?;
         self.library = Rc::new(library);
         self.assets_revision += 1;
@@ -769,9 +583,7 @@ impl Doc {
     }
 
     pub fn material_info(&self, name: &str) -> Value {
-        let text =
-            std::fs::read_to_string(self.root.join("materials").join(name).join("material.json"))
-                .unwrap_or_default();
+        let text = std::fs::read_to_string(self.root.join("materials").join(name).join("material.json")).unwrap_or_default();
         let mut v: Value = serde_json::from_str(&text).unwrap_or_default();
         v["name"] = json!(name);
         v
@@ -789,11 +601,7 @@ impl Doc {
             "part_count": m.parts.len(),
         });
         if let Some(d) = &m.drawing {
-            v["drawing"] = json!(if d.about.is_empty() {
-                "flat pictures in layers"
-            } else {
-                &d.about
-            });
+            v["drawing"] = json!(if d.about.is_empty() { "flat pictures in layers" } else { &d.about });
             v["triangles"] = json!(d.indices.len() / 3);
         }
         if let Some(r) = &m.rig {
@@ -810,8 +618,7 @@ impl Doc {
     }
 
     pub fn import_style(&mut self, source: &Path) -> Result<&Style, String> {
-        let text =
-            std::fs::read_to_string(source).map_err(|e| format!("{}: {e}", source.display()))?;
+        let text = std::fs::read_to_string(source).map_err(|e| format!("{}: {e}", source.display()))?;
         let style = Style::from_tokens(&text)?;
         let text = serde_json::to_string_pretty(&style).map_err(|e| e.to_string())?;
         std::fs::write(self.root.join("style.json"), text).map_err(|e| e.to_string())?;
@@ -848,10 +655,7 @@ impl Doc {
     }
 
     /// Change the scene as one undo step. Nothing changes if any part of it fails.
-    pub fn edit<R>(
-        &mut self,
-        change: impl FnOnce(&mut Scene, &Library) -> Result<R, String>,
-    ) -> Result<R, String> {
+    pub fn edit<R>(&mut self, change: impl FnOnce(&mut Scene, &Library) -> Result<R, String>) -> Result<R, String> {
         self.commit();
         let mut new = self.scene.clone();
         let result = change(&mut new, &self.library)?;
@@ -870,8 +674,7 @@ impl Doc {
     /// Change one object while a mouse button or a text field is still in use.
     /// Everything up to the next `commit` becomes one undo step.
     pub fn edit_live(&mut self, object: Object) {
-        if check_object(&object).is_err() || self.scene.get(object.id).is_none_or(|o| *o == object)
-        {
+        if check_object(&object).is_err() || self.scene.get(object.id).is_none_or(|o| *o == object) {
             return;
         }
         if self.before.is_none() {
@@ -908,13 +711,9 @@ impl Doc {
         self.revision += 1;
     }
     /// Change anything while a mouse button is still down. Nothing changes if it fails.
-    pub fn edit_all_live<R>(
-        &mut self,
-        change: impl FnOnce(&mut Scene, &Library) -> Result<R, String>,
-    ) -> Result<R, String> {
+    pub fn edit_all_live<R>(&mut self, change: impl FnOnce(&mut Scene, &Library) -> Result<R, String>) -> Result<R, String> {
         let old = self.scene.clone();
-        let done =
-            change(&mut self.scene, &self.library).and_then(|r| self.scene.check().map(|()| r));
+        let done = change(&mut self.scene, &self.library).and_then(|r| self.scene.check().map(|()| r));
         if done.is_err() {
             self.scene = old;
         } else {
@@ -954,12 +753,7 @@ impl Doc {
     }
     /// Change one cutscene, as `edit_live` does for an object.
     pub fn edit_cutscene(&mut self, i: usize, cut: crate::cutscene::Cutscene) {
-        let twice = self
-            .scene
-            .cutscenes
-            .iter()
-            .enumerate()
-            .any(|(k, c)| k != i && c.name == cut.name);
+        let twice = self.scene.cutscenes.iter().enumerate().any(|(k, c)| k != i && c.name == cut.name);
         if twice || cut.check().is_err() || self.scene.cutscenes.get(i).is_none_or(|c| *c == cut) {
             return;
         }
@@ -979,17 +773,13 @@ impl Doc {
 
     pub fn undo(&mut self) -> bool {
         self.commit();
-        let Some(old) = self.undo.pop() else {
-            return false;
-        };
+        let Some(old) = self.undo.pop() else { return false };
         self.redo.push(std::mem::replace(&mut self.scene, old));
         self.after_undo()
     }
     pub fn redo(&mut self) -> bool {
         self.commit();
-        let Some(new) = self.redo.pop() else {
-            return false;
-        };
+        let Some(new) = self.redo.pop() else { return false };
         self.undo.push(std::mem::replace(&mut self.scene, new));
         self.after_undo()
     }
@@ -1010,21 +800,9 @@ impl Doc {
     // Drawing. While playing, the scene is the game's own copy, which scripts can change.
 
     /// `figures` are the poses and faces of what is moving. Everything else with bones stands still. All of them are added to `shown`.
-    pub fn items(
-        &self,
-        objects: &[Object],
-        poses: &HashMap<u32, (Vec3, Quat)>,
-        figures: &HashMap<u32, (Figure, Face)>,
-        shown: &mut Vec<Figure>,
-    ) -> Vec<DrawItem> {
+    pub fn items(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>, figures: &HashMap<u32, (Figure, Face)>, shown: &mut Vec<Figure>) -> Vec<DrawItem> {
         // Looked up for every object many times a second, so not by going through the list each time.
-        let models: HashMap<&str, usize> = self
-            .library
-            .models
-            .iter()
-            .enumerate()
-            .map(|(i, m)| (m.0.as_str(), i))
-            .collect();
+        let models: HashMap<&str, usize> = self.library.models.iter().enumerate().map(|(i, m)| (m.0.as_str(), i)).collect();
         objects
             .iter()
             .filter(|o| o.visible && !o.asleep)
@@ -1034,48 +812,23 @@ impl Doc {
                     s => DRAWN.iter().position(|d| *d == s)?,
                 };
                 let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
-                let rig = mesh
-                    .checked_sub(DRAWN.len())
-                    .and_then(|m| self.library.models[m].1.rig.as_ref())
-                    .filter(|r| !r.clips.is_empty());
+                let rig = mesh.checked_sub(DRAWN.len()).and_then(|m| self.library.models[m].1.rig.as_ref()).filter(|r| !r.clips.is_empty());
                 // Drawn figures are not made of a surface, so they have a brightness and no face number.
-                let faced = rig.is_some()
-                    && mesh
-                        .checked_sub(DRAWN.len())
-                        .is_some_and(|m| self.library.models[m].1.drawing.is_none());
+                let faced = rig.is_some() && mesh.checked_sub(DRAWN.len()).is_some_and(|m| self.library.models[m].1.drawing.is_none());
                 let pose = rig.map(|r| {
-                    shown.push(
-                        figures
-                            .get(&o.id)
-                            .map(|f| f.0.clone())
-                            .unwrap_or_else(|| r.still(o.animation.as_deref())),
-                    );
+                    shown.push(figures.get(&o.id).map(|f| f.0.clone()).unwrap_or_else(|| r.still(o.animation.as_deref())));
                     shown.len() - 1
                 });
                 Some(DrawItem {
                     pose,
                     mesh,
                     material: o.material,
-                    skin: if o.shape == Shape::Model {
-                        None
-                    } else {
-                        o.surface
-                            .as_deref()
-                            .and_then(|s| self.library.find_surface(s))
-                    },
+                    skin: if o.shape == Shape::Model { None } else { o.surface.as_deref().and_then(|s| self.library.find_surface(s)) },
                     pos,
                     rot,
                     scale: o.scale(),
                     // Solid figures don't glow. They have a face instead.
-                    glow: if faced {
-                        figures.get(&o.id).map_or(0.0, |f| f.1.shown as f32)
-                    } else if o.shape == Shape::Model
-                        || matches!(o.material, Material::EmberBasalt | Material::Glowing)
-                    {
-                        o.glow
-                    } else {
-                        0.0
-                    },
+                    glow: if faced { figures.get(&o.id).map_or(0.0, |f| f.1.shown as f32) } else if o.shape == Shape::Model || matches!(o.material, Material::EmberBasalt | Material::Glowing) { o.glow } else { 0.0 },
                     element: self.style.element(&o.element).unwrap_or(0),
                     tint: o.tint,
                     seed: o.id,
@@ -1086,10 +839,7 @@ impl Doc {
     }
 
     pub fn lights(&self, objects: &[Object], poses: &HashMap<u32, (Vec3, Quat)>) -> Vec<LightItem> {
-        let own = objects
-            .iter()
-            .filter(|o| o.visible && !o.asleep)
-            .filter_map(|o| {
+        let own = objects.iter().filter(|o| o.visible && !o.asleep).filter_map(|o| {
                 let l = o.light.as_ref()?;
                 let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
                 let element = l.element.as_deref().and_then(|e| self.style.element(e));
@@ -1106,31 +856,24 @@ impl Doc {
                 })
             });
         // Building blocks bring their own lamps. The glow of the object is their strength.
-        let built_in = objects
-            .iter()
-            .filter(|o| o.visible && !o.asleep && o.glow > 0.0 && o.shape == Shape::Model)
-            .flat_map(|o| {
-                let model = o
-                    .model
-                    .as_deref()
-                    .and_then(|m| self.library.find(m))
-                    .map(|i| &self.library.models[i].1);
-                let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
-                model.into_iter().flat_map(move |m| {
-                    let k = o.scale() / m.size;
-                    let size = k.element_product().cbrt();
-                    m.lamps.iter().map(move |l| LightItem {
-                        kind: LightKind::Point,
-                        pos: pos + rot * ((l.at - m.centre) * k),
-                        dir: Vec3::NEG_Y,
-                        color: l.color.linear() * l.intensity * o.glow * size * size,
-                        range: l.range * size.max(0.3),
-                        angle: 80.0,
-                        shadows: false,
-                        bounce: true,
-                    })
+        let built_in = objects.iter().filter(|o| o.visible && !o.asleep && o.glow > 0.0 && o.shape == Shape::Model).flat_map(|o| {
+            let model = o.model.as_deref().and_then(|m| self.library.find(m)).map(|i| &self.library.models[i].1);
+            let (pos, rot) = poses.get(&o.id).copied().unwrap_or((o.pos(), o.quat()));
+            model.into_iter().flat_map(move |m| {
+                let k = o.scale() / m.size;
+                let size = k.element_product().cbrt();
+                m.lamps.iter().map(move |l| LightItem {
+                    kind: LightKind::Point,
+                    pos: pos + rot * ((l.at - m.centre) * k),
+                    dir: Vec3::NEG_Y,
+                    color: l.color.linear() * l.intensity * o.glow * size * size,
+                    range: l.range * size.max(0.3),
+                    angle: 80.0,
+                    shadows: false,
+                    bounce: true,
                 })
-            });
+            })
+        });
         own.chain(built_in).collect()
     }
 
@@ -1159,11 +902,7 @@ pub fn merge(old: &mut Map<String, Value>, patch: &Map<String, Value>) {
 pub fn room(scene: &Scene) -> (Vec3, Vec3) {
     let from = Vec3::from(scene.spawn) + Vec3::Y;
     let (mut low, mut high) = (Vec3::splat(-1000.0), Vec3::splat(1000.0));
-    for o in scene
-        .objects
-        .iter()
-        .filter(|o| o.locked && o.shape == Shape::Box && o.rotation == [0.0; 3])
-    {
+    for o in scene.objects.iter().filter(|o| o.locked && o.shape == Shape::Box && o.rotation == [0.0; 3]) {
         let (a, b) = (o.pos() - o.scale() * 0.5, o.pos() + o.scale() * 0.5);
         for axis in 0..3 {
             let covers = (0..3).all(|i| i == axis || (a[i] <= from[i] && from[i] <= b[i]));
@@ -1179,24 +918,15 @@ pub fn room(scene: &Scene) -> (Vec3, Vec3) {
 
 /// Build an object from the fields an AI tool sent. `stand_on` puts the underside at that height.
 pub fn patched(old: &Object, patch: &Value, library: &Library) -> Result<Object, String> {
-    let mut patch = patch
-        .as_object()
-        .ok_or("the object must be a set of fields")?
-        .clone();
-    let stand = patch
-        .remove("stand_on")
-        .map(|v| v.as_f64().ok_or("stand_on must be a number"))
-        .transpose()?;
+    let mut patch = patch.as_object().ok_or("the object must be a set of fields")?.clone();
+    let stand = patch.remove("stand_on").map(|v| v.as_f64().ok_or("stand_on must be a number")).transpose()?;
     patch.remove("id");
-    let Value::Object(mut fields) = json!(old) else {
-        return Err("internal error".into());
-    };
+    let Value::Object(mut fields) = json!(old) else { return Err("internal error".into()) };
     merge(&mut fields, &patch);
     if patch.contains_key("model") && !patch["model"].is_null() {
         fields.insert("shape".into(), json!("model"));
     }
-    let mut new: Object =
-        serde_json::from_value(Value::Object(fields)).map_err(|e| format!("object field: {e}"))?;
+    let mut new: Object = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("object field: {e}"))?;
     if new.shape == Shape::Model
         && !patch.contains_key("size")
         && new.model != old.model
@@ -1206,10 +936,7 @@ pub fn patched(old: &Object, patch: &Value, library: &Library) -> Result<Object,
     }
     if let Some(y) = stand {
         let m = glam::Mat3::from_quat(new.quat());
-        let reach = Vec3::new(m.x_axis.y, m.y_axis.y, m.z_axis.y)
-            .abs()
-            .dot(new.scale())
-            * 0.5;
+        let reach = Vec3::new(m.x_axis.y, m.y_axis.y, m.z_axis.y).abs().dot(new.scale()) * 0.5;
         new.position[1] = y as f32 + reach;
     }
     check_object(&new)?;
@@ -1236,39 +963,24 @@ pub fn models_of(op: &Value) -> Vec<String> {
         return crate::plan::models_of(op);
     }
     if op["op"] == "enemy" && op["id"].is_null() {
-        return vec![full_name(
-            &crate::foes::block(op),
-            op["variant"].as_u64().unwrap_or(1),
-        )];
+        return vec![full_name(&crate::foes::block(op), op["variant"].as_u64().unwrap_or(1))];
     }
     if !matches!(op["op"].as_str(), Some("place" | "row" | "scatter")) {
         return vec![];
     }
     let one = op["block"].as_str().into_iter();
-    let many = op["blocks"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|b| b.as_str());
+    let many = op["blocks"].as_array().into_iter().flatten().filter_map(|b| b.as_str());
     let variants: Vec<u64> = match op["variant"].as_u64() {
         Some(v) => vec![v],
         None if op["op"] == "place" => vec![1],
         None => (1..=kinds_of(op)).collect(),
     };
-    one.chain(many)
-        .flat_map(|b| variants.iter().map(move |v| full_name(b, *v)))
-        .collect()
+    one.chain(many).flat_map(|b| variants.iter().map(move |v| full_name(b, *v))).collect()
 }
 
 /// A block's name for people and tools is short. An imported model can stand in for a block.
 fn full_name(block: &str, variant: u64) -> String {
-    if crate::kit::find(block).is_some() {
-        crate::kit::model_name(block, variant.min(u32::MAX as u64) as u32)
-    } else if crate::arms::is(block) {
-        crate::arms::full_name(block, variant)
-    } else {
-        block.into()
-    }
+    if crate::kit::find(block).is_some() { crate::kit::model_name(block, variant.min(u32::MAX as u64) as u32) } else if crate::arms::is(block) { crate::arms::full_name(block, variant) } else { block.into() }
 }
 
 /// A place to put something: on the land when no height is given.
@@ -1281,51 +993,25 @@ pub fn spot_of(v: &Value, what: &str, scene: &Scene) -> Result<Vec3, String> {
 }
 
 pub fn place_of(v: &Value, what: &str) -> Result<Vec3, String> {
-    let n: Vec<f32> = v
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|x| x.as_f64())
-        .map(|x| x as f32)
-        .collect();
+    let n: Vec<f32> = v.as_array().into_iter().flatten().filter_map(|x| x.as_f64()).map(|x| x as f32).collect();
     match n[..] {
         [x, y, z] => Ok(Vec3::new(x, y, z)),
         [x, z] => Ok(Vec3::new(x, 0.0, z)),
-        _ => Err(format!(
-            "'{what}' must be [x, y, z] with y on the ground, or [x, z]"
-        )),
+        _ => Err(format!("'{what}' must be [x, y, z] with y on the ground, or [x, z]")),
     }
 }
 
 /// A block that stands with its origin at a place.
-fn placed(
-    op: &Value,
-    at: &Value,
-    yaw: f32,
-    scale: f32,
-    library: &Library,
-) -> Result<Object, String> {
-    let block = op["block"]
-        .as_str()
-        .ok_or("'block' must be the name of a building block, from list_blocks")?;
+fn placed(op: &Value, at: &Value, yaw: f32, scale: f32, library: &Library) -> Result<Object, String> {
+    let block = op["block"].as_str().ok_or("'block' must be the name of a building block, from list_blocks")?;
     if !(0.01..=1000.0).contains(&scale) {
         return Err("the scale must be from 0.01 to 1000".into());
     }
     let name = full_name(block, op["variant"].as_u64().unwrap_or(1));
-    let model = &library.models[library
-        .find(&name)
-        .ok_or_else(|| format!("there is no building block or model called '{block}'"))?]
-    .1;
+    let model = &library.models[library.find(&name).ok_or_else(|| format!("there is no building block or model called '{block}'"))?].1;
     let foot = if model.drawing.is_some() {
         Vec3::Y * model.size.y * 0.5
-    } else if name.starts_with(crate::kit::PREFIX)
-        || crate::arms::is(&name)
-        || name.starts_with(crate::character::PREFIX)
-    {
-        model.centre
-    } else {
-        Vec3::Y * model.size.y * 0.5
-    };
+    } else if name.starts_with(crate::kit::PREFIX) || crate::arms::is(&name) || name.starts_with(crate::character::PREFIX) { model.centre } else { Vec3::Y * model.size.y * 0.5 };
     let turn = Quat::from_rotation_y(yaw.to_radians());
     let base = Object {
         name: op["name"].as_str().unwrap_or(block).into(),
@@ -1336,22 +1022,12 @@ fn placed(
         rotation: [0.0, yaw, 0.0],
         ..Default::default()
     };
-    if op["object"].is_null() {
-        Ok(base)
-    } else {
-        patched(&base, &op["object"], library)
-    }
+    if op["object"].is_null() { Ok(base) } else { patched(&base, &op["object"], library) }
 }
 
 /// Many blocks over an area, at chance places that keep apart from each other and from what is kept clear.
 fn scatter(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, String> {
-    let blocks: Vec<&str> = op["blocks"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .chain([&op["block"]])
-        .filter_map(|b| b.as_str())
-        .collect();
+    let blocks: Vec<&str> = op["blocks"].as_array().into_iter().flatten().chain([&op["block"]]).filter_map(|b| b.as_str()).collect();
     if blocks.is_empty() {
         return Err("'blocks' must be a list of building blocks, from list_blocks".into());
     }
@@ -1361,51 +1037,26 @@ fn scatter(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, St
         return Err(format!("the most at once is {MAX_AT_ONCE}"));
     }
     // Without a height, each one stands on the land, where it is level enough and of the right kind.
-    let land = scene
-        .land
-        .clone()
-        .filter(|_| op["from"].as_array().is_some_and(|f| f.len() == 2));
-    let steepest = (op["steepest"].as_f64().unwrap_or(35.0) as f32)
-        .to_radians()
-        .cos();
+    let land = scene.land.clone().filter(|_| op["from"].as_array().is_some_and(|f| f.len() == 2));
+    let steepest = (op["steepest"].as_f64().unwrap_or(35.0) as f32).to_radians().cos();
     let on = match (&land, &op["on"]) {
         (Some(l), v) if !v.is_null() => {
             let names = v.as_array().cloned().unwrap_or_else(|| vec![v.clone()]);
-            Some(
-                names
-                    .iter()
-                    .map(|n| l.layer_named(n).map_err(|e| e.replace("'layer'", "'on'")))
-                    .collect::<Result<Vec<_>, _>>()?,
-            )
+            Some(names.iter().map(|n| l.layer_named(n).map_err(|e| e.replace("'layer'", "'on'"))).collect::<Result<Vec<_>, _>>()?)
         }
         _ => None,
     };
     let apart = op["apart"].as_f64().unwrap_or(0.0) as f32;
-    let sizes: Vec<f32> = op["scale"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|v| v.as_f64())
-        .map(|v| v as f32)
-        .collect();
+    let sizes: Vec<f32> = op["scale"].as_array().into_iter().flatten().filter_map(|v| v.as_f64()).map(|v| v as f32).collect();
     let (small, large) = match sizes[..] {
         [a, b] => (a, b),
-        _ => op["scale"]
-            .as_f64()
-            .map_or((0.85, 1.2), |s| (s as f32, s as f32)),
+        _ => op["scale"].as_f64().map_or((0.85, 1.2), |s| (s as f32, s as f32)),
     };
     let mut clear = vec![];
     for c in op["clear"].as_array().into_iter().flatten() {
-        clear.push((
-            place_of(&c["from"], "clear.from")?,
-            place_of(&c["to"], "clear.to")?,
-        ));
+        clear.push((place_of(&c["from"], "clear.from")?, place_of(&c["to"], "clear.to")?));
     }
-    let mut seed = op["seed"]
-        .as_u64()
-        .unwrap_or(1)
-        .wrapping_mul(0x9e37_79b9_7f4a_7c15)
-        | 1;
+    let mut seed = op["seed"].as_u64().unwrap_or(1).wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
     let mut chance = || {
         seed ^= seed << 13;
         seed ^= seed >> 7;
@@ -1418,32 +1069,15 @@ fn scatter(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, St
         if ids.len() == count {
             break;
         }
-        let mut at = Vec3::new(
-            a.x + (b.x - a.x) * chance(),
-            a.y,
-            a.z + (b.z - a.z) * chance(),
-        );
-        let (pick, kind, yaw, size) = (
-            chance(),
-            chance(),
-            chance() * 360.0 - 180.0,
-            small + (large - small) * chance(),
-        );
-        let inside = |(p, q): &(Vec3, Vec3)| {
-            at.x >= p.x.min(q.x)
-                && at.x <= p.x.max(q.x)
-                && at.z >= p.z.min(q.z)
-                && at.z <= p.z.max(q.z)
-        };
+        let mut at = Vec3::new(a.x + (b.x - a.x) * chance(), a.y, a.z + (b.z - a.z) * chance());
+        let (pick, kind, yaw, size) = (chance(), chance(), chance() * 360.0 - 180.0, small + (large - small) * chance());
+        let inside = |(p, q): &(Vec3, Vec3)| at.x >= p.x.min(q.x) && at.x <= p.x.max(q.x) && at.z >= p.z.min(q.z) && at.z <= p.z.max(q.z);
         if clear.iter().any(inside) || used.iter().any(|u| u.distance_squared(at) < apart * apart) {
             continue;
         }
         if let Some(l) = &land {
             let p = Vec2::new(at.x, at.z);
-            if !l.covers(p)
-                || l.normal(p).y < steepest
-                || on.as_ref().is_some_and(|on| !on.contains(&l.layer_at(p)))
-            {
+            if !l.covers(p) || l.normal(p).y < steepest || on.as_ref().is_some_and(|on| !on.contains(&l.layer_at(p))) {
                 continue;
             }
             at.y = l.height(p);
@@ -1451,11 +1085,7 @@ fn scatter(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, St
         used.push(at);
         let mut one = op.clone();
         one["block"] = json!(blocks[((pick * blocks.len() as f32) as usize).min(blocks.len() - 1)]);
-        one["variant"] = json!(
-            op["variant"]
-                .as_u64()
-                .unwrap_or((kind * kinds_of(op) as f32) as u64 + 1)
-        );
+        one["variant"] = json!(op["variant"].as_u64().unwrap_or((kind * kinds_of(op) as f32) as u64 + 1));
         ids.push(scene.add(placed(&one, &json!(at.to_array()), yaw, size, library)?));
     }
     let mut done = json!({ "added": ids.len(), "first_id": ids.first(), "last_id": ids.last() });
@@ -1469,67 +1099,35 @@ fn scatter(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, St
 /// found by their object. Objects can be named instead of numbered.
 fn cutscene(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, String> {
     use crate::cutscene::Cutscene;
-    let name = op["name"]
-        .as_str()
-        .ok_or("'name' of the cutscene is missing")?;
+    let name = op["name"].as_str().ok_or("'name' of the cutscene is missing")?;
     let at = scene.cutscenes.iter().position(|c| c.name == name);
     if op["delete"] == true {
-        scene
-            .cutscenes
-            .remove(at.ok_or(format!("there is no cutscene '{name}'"))?);
+        scene.cutscenes.remove(at.ok_or(format!("there is no cutscene '{name}'"))?);
         return Ok(json!({ "deleted": name }));
     }
     let mut new = op["cutscene"].as_object().cloned().unwrap_or_default();
     let id = |v: &mut Value| -> Result<u32, String> {
         if let Some(n) = v.as_str() {
-            let o = scene
-                .objects
-                .iter()
-                .find(|o| o.name == n)
-                .ok_or(format!("there is no object with the name '{n}'"))?;
+            let o = scene.objects.iter().find(|o| o.name == n).ok_or(format!("there is no object with the name '{n}'"))?;
             *v = json!(o.id);
         }
-        v.as_u64()
-            .and_then(|i| u32::try_from(i).ok())
-            .filter(|i| scene.get(*i).is_some())
-            .ok_or(format!("there is no object {v}"))
+        v.as_u64().and_then(|i| u32::try_from(i).ok()).filter(|i| scene.get(*i).is_some()).ok_or(format!("there is no object {v}"))
     };
-    for shot in new
-        .get_mut("camera")
-        .and_then(Value::as_array_mut)
-        .into_iter()
-        .flatten()
-    {
+    for shot in new.get_mut("camera").and_then(Value::as_array_mut).into_iter().flatten() {
         if !shot["look"].is_null() {
             id(&mut shot["look"])?;
         }
     }
-    let old = at.map_or_else(
-        || Cutscene {
-            name: name.into(),
-            ..Default::default()
-        },
-        |i| scene.cutscenes[i].clone(),
-    );
+    let old = at.map_or_else(|| Cutscene { name: name.into(), ..Default::default() }, |i| scene.cutscenes[i].clone());
     if let Some(list) = new.get_mut("actors").and_then(Value::as_array_mut) {
         let mut all: Vec<Value> = old.actors.iter().map(|a| json!(a)).collect();
         for actor in list.iter_mut() {
             let id = id(&mut actor["object"])?;
             let tall = scene.get(id).map_or(0.0, |o| o.size[1]);
-            for stand in actor
-                .get_mut("path")
-                .and_then(Value::as_array_mut)
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_object_mut)
-            {
+            for stand in actor.get_mut("path").and_then(Value::as_array_mut).into_iter().flatten().filter_map(Value::as_object_mut) {
                 if let Some(y) = stand.remove("stand_on") {
                     let y = y.as_f64().ok_or("stand_on must be a number")?;
-                    let place = stand
-                        .get_mut("position")
-                        .and_then(Value::as_array_mut)
-                        .filter(|p| p.len() == 3)
-                        .ok_or("a place in a path needs a 'position' of three numbers")?;
+                    let place = stand.get_mut("position").and_then(Value::as_array_mut).filter(|p| p.len() == 3).ok_or("a place in a path needs a 'position' of three numbers")?;
                     place[1] = json!(y as f32 + tall * 0.5);
                 }
             }
@@ -1537,28 +1135,19 @@ fn cutscene(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, S
             if actor["delete"] == true {
                 known.map(|i| all.remove(i));
             } else if let Some(Value::Object(a)) = known.map(|i| &mut all[i]) {
-                merge(
-                    a,
-                    actor
-                        .as_object()
-                        .ok_or("an actor must be a set of fields")?,
-                );
+                merge(a, actor.as_object().ok_or("an actor must be a set of fields")?);
             } else {
                 all.push(actor.clone());
             }
         }
         *list = all;
     }
-    let Value::Object(mut fields) = json!(old) else {
-        return Err("internal error".into());
-    };
+    let Value::Object(mut fields) = json!(old) else { return Err("internal error".into()) };
     merge(&mut fields, &new);
-    let mut c: Cutscene = serde_json::from_value(Value::Object(fields))
-        .map_err(|e| format!("cutscene field: {e}"))?;
+    let mut c: Cutscene = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("cutscene field: {e}"))?;
     c.sort();
     c.check()?;
-    let told =
-        json!({ "cutscene": c.name, "seconds": c.seconds, "notes": c.troubles(scene, library) });
+    let told = json!({ "cutscene": c.name, "seconds": c.seconds, "notes": c.troubles(scene, library) });
     match at {
         Some(i) => scene.cutscenes[i] = c,
         None => scene.cutscenes.push(c),
@@ -1569,10 +1158,7 @@ fn cutscene(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, S
 /// One change to a scene, as AI tools write it.
 pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, String> {
     let id = |v: &Value| -> Result<u32, String> {
-        v["id"]
-            .as_u64()
-            .and_then(|i| u32::try_from(i).ok())
-            .ok_or_else(|| "a number is needed for 'id'".to_string())
+        v["id"].as_u64().and_then(|i| u32::try_from(i).ok()).ok_or_else(|| "a number is needed for 'id'".to_string())
     };
     match op["op"].as_str().unwrap_or("") {
         "add" => {
@@ -1582,9 +1168,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
         }
         "update" => {
             let id = id(op)?;
-            let old = scene
-                .get(id)
-                .ok_or(format!("there is no object with the id {id}"))?;
+            let old = scene.get(id).ok_or(format!("there is no object with the id {id}"))?;
             let new = patched(old, &op["object"], library)?;
             if let Some(o) = scene.get_mut(id) {
                 *o = new;
@@ -1592,38 +1176,22 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             Ok(json!({ "updated": id }))
         }
         "place" => {
-            let at = spot_of(&op["at"], "at", scene)?
-                + Vec3::Y * op["above"].as_f64().unwrap_or(0.0) as f32;
-            let o = placed(
-                op,
-                &json!(at.to_array()),
-                op["yaw"].as_f64().unwrap_or(0.0) as f32,
-                op["scale"].as_f64().unwrap_or(1.0) as f32,
-                library,
-            )?;
+            let at = spot_of(&op["at"], "at", scene)? + Vec3::Y * op["above"].as_f64().unwrap_or(0.0) as f32;
+            let o = placed(op, &json!(at.to_array()), op["yaw"].as_f64().unwrap_or(0.0) as f32, op["scale"].as_f64().unwrap_or(1.0) as f32, library)?;
             Ok(json!({ "added": scene.add(o) }))
         }
         "row" => {
             let (from, to) = (place_of(&op["from"], "from")?, place_of(&op["to"], "to")?);
-            let first = placed(
-                op,
-                &op["from"],
-                0.0,
-                op["scale"].as_f64().unwrap_or(1.0) as f32,
-                library,
-            )?;
+            let first = placed(op, &op["from"], 0.0, op["scale"].as_f64().unwrap_or(1.0) as f32, library)?;
             let step = first.size[0] + op["gap"].as_f64().unwrap_or(0.0) as f32;
             let way = to - from;
             let count = (way.length() / step.max(0.05)).round().max(1.0) as usize;
             if count > MAX_AT_ONCE {
-                return Err(format!(
-                    "this row would need {count} pieces, the most is {MAX_AT_ONCE}"
-                ));
+                return Err(format!("this row would need {count} pieces, the most is {MAX_AT_ONCE}"));
             }
             let along = way.normalize_or(Vec3::X);
             // The front of the pieces looks to the right of the way.
-            let yaw =
-                (-along.z).atan2(along.x).to_degrees() + op["yaw"].as_f64().unwrap_or(0.0) as f32;
+            let yaw = (-along.z).atan2(along.x).to_degrees() + op["yaw"].as_f64().unwrap_or(0.0) as f32;
             // Stretched a little, so that the row ends exactly where it should.
             let room = way.length() / count as f32;
             let mut ids = vec![];
@@ -1633,18 +1201,8 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
                     at.y = l.height(Vec2::new(at.x, at.z));
                 }
                 let mut one = op.clone();
-                one["variant"] = json!(
-                    op["variant"]
-                        .as_u64()
-                        .unwrap_or(i as u64 % kinds_of(op) + 1)
-                );
-                let mut o = placed(
-                    &one,
-                    &json!(at.to_array()),
-                    yaw,
-                    op["scale"].as_f64().unwrap_or(1.0) as f32,
-                    library,
-                )?;
+                one["variant"] = json!(op["variant"].as_u64().unwrap_or(i as u64 % kinds_of(op) + 1));
+                let mut o = placed(&one, &json!(at.to_array()), yaw, op["scale"].as_f64().unwrap_or(1.0) as f32, library)?;
                 if op["gap"].is_null() {
                     o.size[0] *= (room / step).clamp(0.8, 1.25);
                 }
@@ -1664,24 +1222,13 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             if n == scene.objects.len() {
                 return Err(format!("there is no object with the id {id}"));
             }
-            scene
-                .cutscenes
-                .iter_mut()
-                .for_each(|c| c.actors.retain(|a| a.object != id));
+            scene.cutscenes.iter_mut().for_each(|c| c.actors.retain(|a| a.object != id));
             Ok(json!({ "deleted": id }))
         }
         "environment" => {
-            let Value::Object(mut fields) = json!(scene.environment) else {
-                return Err("internal error".into());
-            };
-            merge(
-                &mut fields,
-                op["environment"]
-                    .as_object()
-                    .ok_or("'environment' must be a set of fields")?,
-            );
-            scene.environment = serde_json::from_value(Value::Object(fields))
-                .map_err(|e| format!("environment field: {e}"))?;
+            let Value::Object(mut fields) = json!(scene.environment) else { return Err("internal error".into()) };
+            merge(&mut fields, op["environment"].as_object().ok_or("'environment' must be a set of fields")?);
+            scene.environment = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("environment field: {e}"))?;
             scene.environment.check()?;
             Ok(json!({ "environment": "changed" }))
         }
@@ -1692,8 +1239,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             if !op["spawn"].is_null() {
                 scene.spawn = match op["spawn"].as_array().map(Vec::len) {
                     Some(2) => (spot_of(&op["spawn"], "spawn", scene)? + Vec3::Y * 0.05).to_array(),
-                    _ => serde_json::from_value(op["spawn"].clone())
-                        .map_err(|e| format!("spawn: {e}"))?,
+                    _ => serde_json::from_value(op["spawn"].clone()).map_err(|e| format!("spawn: {e}"))?,
                 };
             }
             if let Some(yaw) = op["spawn_yaw"].as_f64() {
@@ -1714,50 +1260,25 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
                 scene.roblox = None;
             }
             if !op["player"].is_null() {
-                let Value::Object(mut fields) = json!(scene.player) else {
-                    return Err("internal error".into());
-                };
-                merge(
-                    &mut fields,
-                    op["player"]
-                        .as_object()
-                        .ok_or("'player' must be a set of fields")?,
-                );
-                scene.player = serde_json::from_value(Value::Object(fields))
-                    .map_err(|e| format!("player field: {e}"))?;
+                let Value::Object(mut fields) = json!(scene.player) else { return Err("internal error".into()) };
+                merge(&mut fields, op["player"].as_object().ok_or("'player' must be a set of fields")?);
+                scene.player = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("player field: {e}"))?;
             }
             if !op["sound"].is_null() {
-                let Value::Object(mut fields) = json!(scene.sound) else {
-                    return Err("internal error".into());
-                };
-                merge(
-                    &mut fields,
-                    op["sound"]
-                        .as_object()
-                        .ok_or("'sound' must be a set of fields")?,
-                );
-                scene.sound = serde_json::from_value(Value::Object(fields))
-                    .map_err(|e| format!("sound field: {e}"))?;
+                let Value::Object(mut fields) = json!(scene.sound) else { return Err("internal error".into()) };
+                merge(&mut fields, op["sound"].as_object().ok_or("'sound' must be a set of fields")?);
+                scene.sound = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("sound field: {e}"))?;
             }
             if let Some(d) = op["load_distance"].as_f64() {
                 scene.load_distance = d as f32;
             }
             if !op["menus"].is_null() {
-                let Value::Object(mut fields) = json!(scene.menus) else {
-                    return Err("internal error".into());
-                };
-                merge(
-                    &mut fields,
-                    op["menus"]
-                        .as_object()
-                        .ok_or("'menus' must be a set of fields")?,
-                );
-                scene.menus = serde_json::from_value(Value::Object(fields))
-                    .map_err(|e| format!("menus field: {e}"))?;
+                let Value::Object(mut fields) = json!(scene.menus) else { return Err("internal error".into()) };
+                merge(&mut fields, op["menus"].as_object().ok_or("'menus' must be a set of fields")?);
+                scene.menus = serde_json::from_value(Value::Object(fields)).map_err(|e| format!("menus field: {e}"))?;
             }
             if !op["scripts"].is_null() {
-                scene.scripts = serde_json::from_value(op["scripts"].clone())
-                    .map_err(|e| format!("scripts: {e}"))?;
+                scene.scripts = serde_json::from_value(op["scripts"].clone()).map_err(|e| format!("scripts: {e}"))?;
             }
             match &op["roblox"] {
                 Value::Null if op.get("roblox").is_none() => {}
@@ -1773,9 +1294,7 @@ pub fn apply(scene: &mut Scene, op: &Value, library: &Library) -> Result<Value, 
             Ok(json!({ "scene": scene.name }))
         }
         "cutscene" => cutscene(scene, op, library),
-        other => Err(format!(
-            "unknown op '{other}'. Use add, place, row, scatter, land, plan, enemy, update, delete, environment, scene or cutscene"
-        )),
+        other => Err(format!("unknown op '{other}'. Use add, place, row, scatter, land, plan, enemy, update, delete, environment, scene or cutscene")),
     }
 }
 
@@ -1784,8 +1303,7 @@ mod tests {
     use super::*;
 
     fn doc(name: &str) -> Doc {
-        let root =
-            std::env::temp_dir().join(format!("railshot-test-{}-{name}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("railshot-test-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         Doc::open(&root, None).unwrap()
     }
@@ -1793,15 +1311,11 @@ mod tests {
     #[test]
     fn drawn_characters_keep_their_brightness() {
         let mut d = doc("bright");
-        d.make_character("flat", &json!({ "look": "2d" }), None)
-            .unwrap();
+        d.make_character("flat", &json!({ "look": "2d" }), None).unwrap();
         let op = json!({"op": "place", "block": "character/flat", "at": [0, 0, 0], "object": {"glow": 1.35}});
         d.edit(|s, l| apply(s, &op, l)).unwrap();
         let o = d.scene.objects.last().unwrap().clone();
-        assert!(
-            (o.position[1] - o.size[1] * 0.5).abs() < 0.001,
-            "it stands on the ground"
-        );
+        assert!((o.position[1] - o.size[1] * 0.5).abs() < 0.001, "it stands on the ground");
         let items = d.items(&[o], &Default::default(), &Default::default(), &mut vec![]);
         assert_eq!(items[0].glow, 1.35);
         let _ = std::fs::remove_dir_all(&d.root);
@@ -1811,15 +1325,8 @@ mod tests {
     fn a_failed_batch_changes_nothing() {
         let mut d = doc("batch");
         let before = d.scene.clone();
-        let ops = [
-            json!({"op": "add", "object": {"name": "Ok"}}),
-            json!({"op": "delete", "id": 9999}),
-        ];
-        let r = d.edit(|s, l| {
-            ops.iter()
-                .map(|o| apply(s, o, l))
-                .collect::<Result<Vec<_>, _>>()
-        });
+        let ops = [json!({"op": "add", "object": {"name": "Ok"}}), json!({"op": "delete", "id": 9999})];
+        let r = d.edit(|s, l| ops.iter().map(|o| apply(s, o, l)).collect::<Result<Vec<_>, _>>());
         assert!(r.is_err() && d.scene == before && !d.can_undo());
         let _ = std::fs::remove_dir_all(&d.root);
     }
@@ -1828,26 +1335,13 @@ mod tests {
     fn add_update_undo_and_save() {
         let mut d = doc("undo");
         let op = json!({"op": "add", "object": {"name": "Lamp", "size": [1, 2, 1], "stand_on": 0, "light": {"element": "void"}}});
-        let id = d.edit(|s, l| apply(s, &op, l)).unwrap()["added"]
-            .as_u64()
-            .unwrap() as u32;
+        let id = d.edit(|s, l| apply(s, &op, l)).unwrap()["added"].as_u64().unwrap() as u32;
         assert_eq!(d.scene.get(id).unwrap().position[1], 1.0);
         let op = json!({"op": "update", "id": id, "object": {"light": {"intensity": 5}}});
         d.edit(|s, l| apply(s, &op, l)).unwrap();
         let light = d.scene.get(id).unwrap().light.clone().unwrap();
-        assert_eq!(
-            (light.intensity, light.element.as_deref()),
-            (5.0, Some("void"))
-        );
-        assert!(
-            d.edit(|s, l| apply(
-                s,
-                &json!({"op": "update", "id": id, "object": {"colour": 1}}),
-                l
-            ))
-            .is_err(),
-            "unknown fields must be refused"
-        );
+        assert_eq!((light.intensity, light.element.as_deref()), (5.0, Some("void")));
+        assert!(d.edit(|s, l| apply(s, &json!({"op": "update", "id": id, "object": {"colour": 1}}), l)).is_err(), "unknown fields must be refused");
         assert!(d.unsaved() && d.undo() && d.undo() && !d.undo() && !d.unsaved());
         assert!(d.redo() && d.scene.get(id).is_some());
         assert!(d.save(Some("../out")).is_err());
@@ -1859,10 +1353,7 @@ mod tests {
         other.save(None).unwrap();
         other.save(None).unwrap();
         d.scene.name = "Mine".into();
-        assert!(
-            d.save(None).is_err() && d.unsaved(),
-            "the work of the other test must not vanish"
-        );
+        assert!(d.save(None).is_err() && d.unsaved(), "the work of the other test must not vanish");
         d.save(None).unwrap();
         let _ = std::fs::remove_dir_all(&d.root);
     }
@@ -1872,61 +1363,28 @@ mod tests {
         let mut d = doc("films");
         let id = d.scene.objects.iter().find(|o| !o.locked).unwrap().id;
         let name = d.scene.get(id).unwrap().name.clone();
-        let mut change = |op: Value| {
-            d.edit(|s, l| apply(s, &op, l))
-                .map(|r| (r, d.scene.cutscenes.clone()))
-        };
+        let mut change = |op: Value| d.edit(|s, l| apply(s, &op, l)).map(|r| (r, d.scene.cutscenes.clone()));
         let op = json!({"op": "cutscene", "name": "intro", "cutscene": {"seconds": 5, "camera": [{"at": 3, "eye": [0, 1, 2]}, {"at": 0, "eye": [0, 1, 5], "look": name}],
             "actors": [{"object": name, "path": [{"at": 1, "position": [1, 9, 2], "stand_on": 0}], "animations": [{"at": 0, "name": "Wave"}]}], "events": [{"at": 9, "send": "late"}]}});
         let (told, all) = change(op).unwrap();
-        assert_eq!(
-            told["notes"].as_array().unwrap().len(),
-            2,
-            "it has no animations, and something comes too late: {told}"
-        );
-        assert!(
-            all[0].camera[0].look == Some(id)
-                && all[0].camera[1].at == 3.0
-                && all[0].actors[0].object == id
-                && all[0].bars
-        );
-        assert!(
-            all[0].actors[0].path[0].position[1] < 5.0,
-            "it stands on the ground"
-        );
+        assert_eq!(told["notes"].as_array().unwrap().len(), 2, "it has no animations, and something comes too late: {told}");
+        assert!(all[0].camera[0].look == Some(id) && all[0].camera[1].at == 3.0 && all[0].actors[0].object == id && all[0].bars);
+        assert!(all[0].actors[0].path[0].position[1] < 5.0, "it stands on the ground");
         // Only what is given changes, also within an actor.
         let (_, all) = change(json!({"op": "cutscene", "name": "intro", "cutscene": {"bars": false, "actors": [{"object": id, "animations": []}]}})).unwrap();
-        assert!(
-            !all[0].bars
-                && all[0].seconds == 5.0
-                && all[0].actors[0].path.len() == 1
-                && all[0].actors[0].animations.is_empty()
-        );
-        for wrong in [
-            json!({"camera": [{"at": 1, "place": 3}]}),
-            json!({"actors": [{"object": "Nobody"}]}),
-            json!({"seconds": -2}),
-        ] {
+        assert!(!all[0].bars && all[0].seconds == 5.0 && all[0].actors[0].path.len() == 1 && all[0].actors[0].animations.is_empty());
+        for wrong in [json!({"camera": [{"at": 1, "place": 3}]}), json!({"actors": [{"object": "Nobody"}]}), json!({"seconds": -2})] {
             assert!(change(json!({"op": "cutscene", "name": "intro", "cutscene": wrong})).is_err());
         }
         let (_, all) = change(json!({"op": "delete", "id": id})).unwrap();
         assert!(all[0].actors.is_empty());
-        assert!(
-            change(json!({"op": "cutscene", "name": "intro", "delete": true}))
-                .unwrap()
-                .1
-                .is_empty()
-        );
+        assert!(change(json!({"op": "cutscene", "name": "intro", "delete": true})).unwrap().1.is_empty());
         // The example in the guide is a real one.
         let guide = crate::cutscene::GUIDE;
         let text = &guide[guide.find("{\"op\"").unwrap()..guide.find("\nAll times").unwrap()];
         let mut op: Value = serde_json::from_str(text).unwrap();
         op["cutscene"]["actors"][0]["object"] = json!(d.scene.objects[0].id);
-        op["cutscene"]["camera"]
-            .as_array_mut()
-            .unwrap()
-            .iter_mut()
-            .for_each(|s| s["look"] = Value::Null);
+        op["cutscene"]["camera"].as_array_mut().unwrap().iter_mut().for_each(|s| s["look"] = Value::Null);
         d.edit(|s, l| apply(s, &op, l)).unwrap();
         let _ = std::fs::remove_dir_all(&d.root);
     }
@@ -1934,10 +1392,7 @@ mod tests {
     #[test]
     fn finds_the_room() {
         let d = doc("room");
-        assert_eq!(
-            d.room(),
-            (Vec3::new(-7.0, 0.0, -8.0), Vec3::new(7.0, 5.0, 8.0))
-        );
+        assert_eq!(d.room(), (Vec3::new(-7.0, 0.0, -8.0), Vec3::new(7.0, 5.0, 8.0)));
         let _ = std::fs::remove_dir_all(&d.root);
     }
 }
